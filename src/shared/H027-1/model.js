@@ -30,7 +30,8 @@ import { dimAB } from "../render/dimhelpers.js";
 import { frameMembers, stripLen, dist3, sum } from "../lib/length.js";
 
 const D2R = Math.PI / 180, MIN_EDGE = 12, MAX_ALPHA = 75;   // α ≤ 75° (излом ≤ 150°, внутренний угол «V» ≥ 30°)
-const controls = [range("WT", "Ширина верха", 250, 1200, 1, 602), range("WB", "Ширина низа", 100, 1200, 1, 356), range("D", "Глубина", 60, 800, 1, 252),
+const controls = [range("WT", "Ширина верха", 250, 1200, 1, 602), range("WB", "Ширина низа", 100, 1200, 1, 356),
+  { ...range("D", "Глубина", 60, 800, 1, 252), under: "galka" },
   range("H", "Высота", 400, 1500, 10, 720), profileCtl("50x25"), colorCtl("черный")];
 
 /**
@@ -57,8 +58,6 @@ export function derive({ A, B, C, H }, t, b) {
 }
 const prof = (p) => findIn(PROFILES, p.profile);
 const dv = (p) => { const pr = prof(p); return derive({ A: p.WT, B: p.WB, C: p.D, H: p.H }, pr.a, pr.b); };
-/** угол галки — внутренний угол «V» в плане (между крыльями), 180° − 2α; целое, иначе 1 знак */
-const fmtGalka = (deg) => { const r = Math.round(deg); return Math.abs(deg - r) < 0.15 ? `${r}°` : `${deg.toFixed(1)}°`; };
 
 export const spec = {
   id: "H027-1", type: "Ножка", category: "Ножки и опоры", name: "Ножка Н027-1", about: "Ножка-трапеция Н050, согнутая по оси: в плане верх и низ — «V» с одним углом", controls,
@@ -103,13 +102,7 @@ export const spec = {
       dimAB([-WB / 2, P.botEnd[1], 0], [WB / 2, P.botEnd[1], 0], [-WB / 2, -O, 0], [WB / 2, -O, 0], `${WB} мм`),
       dimAB([WT / 2, P.topEnd[1], 0], [WT / 2, P.topEnd[1], H], [WT / 2 + O, P.topEnd[1], 0], [WT / 2 + O, P.topEnd[1], H], `${H} мм`)];
   },
-  textLines: (p) => {
-    const g = dv(p);
-    const lines = ["Ножка Н027-1", `Профиль ${prof(p).label} мм`, `Цвет: ${p.color}`, `Ширина верха: ${p.WT} мм`, `Ширина низа: ${p.WB} мм`, `Глубина: ${p.D} мм`];
-    if (!g.error) lines.push(`Угол галки: ${fmtGalka(g.interiorDeg)}`);
-    lines.push(`Высота: ${p.H} мм`);
-    return lines;
-  },
+  textLines: (p) => ["Ножка Н027-1", `Профиль ${prof(p).label} мм`, `Цвет: ${p.color}`, `Ширина верха: ${p.WT} мм`, `Ширина низа: ${p.WB} мм`, `Глубина: ${p.D} мм`, `Высота: ${p.H} мм`],
   // additional preview: plan (top) view with A, B, C
   extraViews: [{
     name: "plan", view: { az: 0, el: 89.99 }, layout: "forms",

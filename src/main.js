@@ -2,6 +2,7 @@
 // Скачивание: SVG, PDF, STL, STEP.  Здесь нет ни replicad, ни OpenCascade: всё тяжёлое делает воркер.
 import { svgToPdfBlob } from "./pdf.js";
 import { svgToPngBlob } from "./png.js";
+import { galkaLabel } from "./shared/H027-1/angle.js";
 
 const $ = (id) => document.getElementById(id);
 const BASE = import.meta.env.BASE_URL;
@@ -160,6 +161,11 @@ function controlRow(c) {
     n.oninput = () => { if (n.value === "" || !Number.isFinite(Number(n.value))) return; r.value = n.value; values[c.key] = Number(n.value); if (c.auto) manual.add(c.key); request(); };
     n.onchange = () => { if (n.value === "") n.value = values[c.key]; syncAll = true; request(0); };
     r.onchange = () => { syncAll = true; request(0); };
+    if (c.under === "galka") {
+      const note = document.createElement("div");
+      note.className = "live-note"; note.dataset.liveNote = "galka";
+      row.append(note);
+    }
   } else if (c.type === "int") {
     row.className = "row int";
     row.innerHTML = `<span>${c.label}</span><input type="number" min="${c.min}" max="${c.max}" step="1" aria-label="${c.label}">`;
@@ -283,7 +289,7 @@ function buildControls() {
     for (const c of extra) det.append(controlRow(c));
     box.append(det);
   }
-  groupBoxes(box); applyDepends();
+  groupBoxes(box); applyDepends(); refreshLiveNotes();
 }
 /** показать в полях значения, которые вернул воркер после проверки (ограничения диапазонов, согласование параметров) */
 function syncControls(p, force) {
@@ -301,7 +307,7 @@ function syncControls(p, force) {
     if (String(p[k]) === String(values[k]) && !force) continue;
     values[k] = p[k]; el.value = p[k]; if (r) r.value = p[k];
   }
-  refreshThumbs(); applyDepends();
+  refreshThumbs(); applyDepends(); refreshLiveNotes();
 }
 $("show-len").onchange = () => request(0);
 $("show-rodlen").onchange = () => request(0);
@@ -311,8 +317,13 @@ $("show-order").onchange = () => { const on = $("show-order").checked; $("order-
 $("order-no").oninput = () => request();                                  // «Показать метраж»: перерисовать с/без строки метража
 $("reset").onclick = () => { values = { ...cur.defaults }; manual = new Set(); applyAuto(); buildControls(); request(0); };
 
+function refreshLiveNotes() {
+  for (const el of $("controls").querySelectorAll("[data-live-note]")) {
+    el.textContent = el.dataset.liveNote === "galka" ? galkaLabel(values) : "";
+  }
+}
 // ---------- перерисовка: debounce + «последний запрос побеждает» ----------
-function request(delay = 220) { clearTimeout(timer); timer = setTimeout(pump, delay); }
+function request(delay = 220) { refreshLiveNotes(); clearTimeout(timer); timer = setTimeout(pump, delay); }
 async function pump() {
   if (!ready || !cur) return;
   if (inflight) { dirty = true; return; }
