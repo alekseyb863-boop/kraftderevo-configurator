@@ -50,6 +50,20 @@ const rot = (s, a) => { if (!a) return s; const r = s.rotate(a, [0, 0, 0], [0, 0
 const mov = (s, v) => { const r = s.translate(v); free(s); return r; };
 const bboxOf = (ss) => { const lo = [0, 1, 2].map((k) => Math.min(...ss.map((s) => s.boundingBox.bounds[0][k]))), hi = [0, 1, 2].map((k) => Math.max(...ss.map((s) => s.boundingBox.bounds[1][k]))); return [lo, hi]; };
 
+/** На вкладке «Столы» длина/ширина подстолья (или ширина ножки) считаются от столешницы минус отступы.
+ *  У артикула свой диапазон (у Н114 длина до 3000, ширина до 1000), и его normalize() обрезал бы значение.
+ *  Временно поднимаем max только на этот вызов; диапазоны во вкладке «Ножки» не меняются. */
+function normalizeDerived(LS, lr, keys) {
+  const saved = [];
+  for (const key of keys) {
+    const c = LS.controls.find((x) => x.key === key), v = lr[key];
+    if (!c || v == null || typeof c.max !== "number" || v <= c.max) continue;
+    saved.push([c, c.max]);
+    c.max = v;
+  }
+  try { return LS.normalize(lr); }
+  finally { for (const [c, max] of saved) c.max = max; }
+}
 function makeTable({ leg: LS, kind, w, l, arm, same }) {
   const own = LS.controls.filter((c) => c.key !== w && c.key !== l && c.key !== "color");
   // высота ножек на вкладке «Столы» по умолчанию 710 мм (у всех 10 артикулов; на вкладке «Ножки» — свои значения)
@@ -76,7 +90,7 @@ function makeTable({ leg: LS, kind, w, l, arm, same }) {
       for (const c of legCtls) { const v = raw[c.key] !== undefined ? raw[c.key] : c.def; if (v !== undefined) lr[c.key.slice(PFX.length)] = v; }   // нет значения — умолчание вкладки «Столы» (высота 710)
       if (w) lr[w] = p.W - 2 * p.offW;
       if (l) lr[l] = p.L - 2 * p.offL;
-      const r = LS.normalize(lr);
+      const r = normalizeDerived(LS, lr, [w, l].filter(Boolean));
       for (const m of r.warnings) warnings.push("Ножки: " + m);
       const lp = r.p;
       for (const c of own) p[PFX + c.key] = lp[c.key];
