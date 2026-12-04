@@ -60,7 +60,7 @@ function makeTable({ leg: LS, kind, w, l, arm, same }) {
     { type: "select", key: "legColor", label: "Цвет", def: "Черный", unit: "", group: "legs", options: LEG_COLORS.map((c) => ({ value: c.id, label: c.id })) },
     { type: "check", key: "paint", label: "Окрашивание", def: false, group: "legs" },
   ];
-  const topCtls = TOP_CONTROLS.map((c) => ({ ...c, group: "top" }));
+  const topCtls = TOP_CONTROLS.map((c) => ({ ...c, group: "top", ...(c.key === "L" ? { max: 5000 } : {}) }));   // во вкладке «Столы» длина до 5000
   const controls = [...topCtls, ...legCtls.filter((c) => !c.extra), ...tableCtls, ...legCtls.filter((c) => c.extra)];
   const legName = LS.name;
   const S = {
