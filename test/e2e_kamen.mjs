@@ -1,4 +1,4 @@
-// материалы «Камень» (2 тона, без покрытия) и «Слэб» (1 тон, с покрытием, «Живой край»): тон по умолчанию при смене материала, текст без «Тон», текстура на обеих вкладках: node test/e2e_kamen.mjs  -> OUT (/workspace/orders/stoleshnica/kamen)
+// материалы «Камень» (2 тона, без покрытия, «Тон» на чертеже не пишется) и «Слэб» (1 тон «Натуральный», с покрытием, «Живой край», «Тон» пишется): тон по умолчанию при смене материала, текстура на обеих вкладках: node test/e2e_kamen.mjs  -> OUT (/workspace/orders/stoleshnica/kamen)
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { chromium, devices } from "playwright";
@@ -49,11 +49,11 @@ for (const [name, o] of [["desktop", { viewport: { width: 1500, height: 950 } }]
     await p.selectOption(`${sc} [data-key="species"] select`, "Ясень"); await last(() => window.__configurator.last?.params.species === "Ясень");
     ok((await p.evaluate(() => window.__configurator.last.params.tone)) === "705_12_dub" && (await vis(sc)).split(",").length === 12, `${name}/${tab}: обратно на дерево — тон по умолчанию, 12 тонов`);
     ok(await coatVis(sc) && (await p.$eval(`${sc} [data-key="coat"] select`, (s) => s.value)) === "Масло" && (await text()).includes("Покрытие: Масло"), `${name}/${tab}: обратно на дерево — «Покрытие» снова видно, значение прежнее (Масло)`);
-    // слэб: одна текстура «Слэб», «Покрытие» видно и пишется, «Тон» не пишется
+    // слэб: одна текстура «Натуральный», «Покрытие» и «Тон» видно и пишутся
     await p.selectOption(`${sc} [data-key="species"] select`, "Слэб"); await last(() => window.__configurator.last?.params.species === "Слэб");
-    ok(await vis(sc) === "sleb" && (await p.evaluate(() => window.__configurator.last.params.tone)) === "sleb" && (await p.$eval(`${sc} [data-key="tone"] b`, (x) => x.textContent)) === "Слэб", `${name}/${tab}: у слэба одна миниатюра «Слэб», выбрана автоматически`);
+    ok(await vis(sc) === "sleb" && (await p.evaluate(() => window.__configurator.last.params.tone)) === "sleb" && (await p.$eval(`${sc} [data-key="tone"] b`, (x) => x.textContent)) === "Натуральный", `${name}/${tab}: у слэба одна миниатюра «Натуральный», выбрана автоматически`);
     ok(await p.$eval(`${sc} [data-key="tone"] .sw:not([hidden]) i`, (i) => i.style.backgroundImage.includes("tex/sleb/thumb_sleb")), `${name}/${tab}: миниатюра слэба`);
-    t = await text(); ok(t.includes("Материал: Слэб") && t.includes("Покрытие: Масло") && !t.includes("Тон"), `${name}/${tab}: «Материал: Слэб», «Покрытие: Масло», без «Тон»`);
+    t = await text(); ok(t.includes("Материал: Слэб") && t.includes("Тон: Натуральный") && t.includes("Покрытие: Масло"), `${name}/${tab}: «Материал: Слэб», «Тон: Натуральный», «Покрытие: Масло»`);
     ok(await coatVis(sc), `${name}/${tab}: у слэба поле «Покрытие» видно`);
     // живой край: по умолчанию сзади и спереди; строки на чертеже нет; габариты по номиналу, тело и текст в порядке
     ok(await boxVis(sc) && await edges(sc) === "edgeL:0,edgeB:1,edgeF:1,edgeR:0", `${name}/${tab}: «Живой край» виден, по умолчанию сзади и спереди`);

@@ -29,7 +29,7 @@ export const STONE_TONES = [
   { id: "temnyj", label: "Тёмный камень", tile: [1800, 1200] },
 ];
 /** слэб: одна текстура public/tex/sleb/sleb.jpg (кадр 965×456 px); одно фото ≈ 1270 × 600 мм, плитка 2×2 — 2540 × 1200 мм (столешница 1200×600 без повторов) */
-export const SLAB_TONES = [{ id: "sleb", label: "Слэб", tile: [2540, 1200] }];
+export const SLAB_TONES = [{ id: "sleb", label: "Натуральный", tile: [2540, 1200] }];
 const ALL_TONES = [...TONES, ...STONE_TONES, ...SLAB_TONES];
 /** группы тонов: дерево — 12 тонов, камень — 2, слэб — 1 */
 const TONE_GROUPS = { wood: TONES, stone: STONE_TONES, slab: SLAB_TONES };
@@ -118,8 +118,8 @@ export function topFills(p, z0 = 0, white = false) {
   ];
 }
 /** строки текстового блока о столешнице (без заголовка) */
-// «Тон» — только у дерева (у камня и слэба не пишется); «Покрытие» — у всего, кроме камня
-export const topLines = (p) => [`Материал: ${p.species}`, ...(toneGroup(p.species) === "wood" ? [`Тон: ${toneLabel(p.tone)}`] : []), ...(p.species === STONE ? [] : [`Покрытие: ${p.coat}`]), `Длина: ${p.L} мм`, `Ширина: ${p.W} мм`, `Толщина: ${p.T} мм`];
+// «Тон» — у дерева и слэба (у камня не пишется: подписи тонов уже содержат «камень»); «Покрытие» — у всего, кроме камня
+export const topLines = (p) => [`Материал: ${p.species}`, ...(p.species === STONE ? [] : [`Тон: ${toneLabel(p.tone)}`]), ...(p.species === STONE ? [] : [`Покрытие: ${p.coat}`]), `Длина: ${p.L} мм`, `Ширина: ${p.W} мм`, `Толщина: ${p.T} мм`];
 
 export const spec = {
   id: "STOL", tab: "tops", type: "Столешница", category: "Столешницы", name: "Столешница", cardLabel: "Столешница",
