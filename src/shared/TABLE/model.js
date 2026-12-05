@@ -107,7 +107,9 @@ function makeTable({ leg: LS, kind, w, l, arm, same }) {
     /** тела: [столешница, ножки…] (assembly — не сливаются; ножка = одно тело или детали сборки артикула) */
     parts(p) {
       const { L, W, T, offL, offW, lp, legH } = p;
-      const one = () => (LS.assembly ? LS.parts(lp) : [fuseAll(LS.parts(lp))]);
+      // ножка строится один раз, остальные — копии (clone + поворот/перенос), а не повторное построение той же модели
+      const proto = LS.assembly ? LS.parts(lp) : [fuseAll(LS.parts(lp))];
+      const one = () => proto.map((s) => s.clone());
       const place = (ss, a, fn) => { ss = ss.map((s) => rot(s, a)); const [lo, hi] = bboxOf(ss), v = fn(lo, hi); return ss.map((s) => mov(s, v)); };
       let legs = [];
       if (kind === "pair") {
@@ -119,6 +121,7 @@ function makeTable({ leg: LS, kind, w, l, arm, same }) {
         const C = [[offL, offW, 0], [L - offL, offW, 90], [L - offL, W - offW, 180], [offL, W - offW, -90]];
         for (const [x, y, a] of C) legs.push(...one().map((s) => mov(rot(s, a), [x, y, 0])));
       }
+      free(proto);
       return [topSolid(p, legH), ...legs];                                       // столешница (живой край у слэба); ножки — от номинала
     },
     assembly: true,
