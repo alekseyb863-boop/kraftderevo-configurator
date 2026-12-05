@@ -1,21 +1,16 @@
 // Web Worker: OpenCascade (WASM) + replicad + отрисовка чертежа. UI-поток остаётся свободным.
 // main -> {type:"init", base}                       => worker -> {type:"meta", articles} (сразу) и {type:"ready"} (после загрузки WASM)
 // main -> {id, type:"draw", article, params, showLen} (showLen: строка «Метраж профиля» в текстовом блоке; showRodLen: «Метраж прутка» (у артикулов с rodLengthLines); showSway: «Раскачка…» (у подстолий с sway(), см. lib/sway.js); order: номер заказа — крупный заголовок, "" — нет; orderOn: галочка «№ заказа» включена — у артикулов с orderDims() на чертёж добавляются их размеры, напр. углы и длина наклона у 1187)       => {id, type:"drawn", svg, W, H, check, warnings, params, bbox, solid, adjust, ms}
+// worker -> {id, type:"checked", solid, bbox, ms} — полная проверка тела того же id, отдельно и позже (когда нет новых запросов)
 // main -> {id, type:"export", format, article, params} => {id, type:"file", buffer, name} (одно тело) или {id, type:"files", name, files:[{name,buffer}]} (стол: столешница + подстолье)
 import { setOC } from "replicad";
 import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
-import { BY_ID, meta } from "../shared/registry.js";
-import { fuseAll, checkSolid, assemble, checkAssembly, free } from "../shared/lib/model.js";
+import { meta } from "../shared/registry.js";
+import { free } from "../shared/lib/model.js";
 import { tableStlFiles } from "../shared/lib/tableExport.js";
-import { buildDrawing } from "../shared/render/drawing.js";
 import { setFonts } from "../shared/render/fonts.js";
-import { lengthLine } from "../shared/lib/length.js";
-import { withOrder } from "../shared/lib/order.js";
-import { appendTextLines } from "../shared/render/text.js";
-import { swayLine } from "../shared/lib/sway.js";
-/** строка «Раскачка…» (если включена и у артикула есть расчёт) */
-const swayLines = (S, p, on) => { if (!on || !S.sway) return []; const r = S.sway(p); return r ? [swayLine(r)] : []; };
+import { build, drawModel, fullCheck, release, sizeName } from "../shared/pipeline.js";
 
 let resolveBase;
 const basePromise = new Promise((r) => (resolveBase = r));
@@ -65,21 +60,6 @@ ready.catch(() => {});                                   // ошибка уже 
 self.addEventListener("unhandledrejection", (ev) => fail(ev.reason));
 self.postMessage({ type: "meta", articles: meta() });
 
-function build(article, raw) {
-  const S = BY_ID[article];
-  if (!S) throw new Error("неизвестный артикул " + article);
-  const { p, warnings } = S.normalize(raw);
-  const error = S.derive?.(p)?.error || null;
-  if (error) return { S, p, warnings: warnings.includes(error) ? warnings : [...warnings, error], solid: null, pieces: null, error };
-  // spec.assembly: тела касаются только в точках и не сливаются — один compound из отдельных тел (проверка по каждому телу), а не fuseAll
-  const pieces = S.assembly ? S.parts(p) : null, solid = pieces ? assemble(pieces) : fuseAll(S.parts(p));
-  return { S, p, warnings, solid, pieces };
-}
-/** простой чертёж-заглушка с текстом ошибки (без тела), чтобы UI показал сообщение и не оставил старый чертёж */
-function errorSvg(msg) {
-  const t = String(msg).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400" viewBox="0 0 1600 400"><rect width="1600" height="400" fill="#fff"/><text x="80" y="200" font-size="36" font-family="DejaVu Sans, Arial, sans-serif" fill="#b00000">${t}</text></svg>`;
-}
 // текстуры тонов (public/tex/<id>.jpg) -> data:URI: SVG чертежа самодостаточен (PNG через canvas и PDF не подгружают внешние картинки)
 const texCache = new Map();
 async function texUri(id) {
@@ -90,8 +70,24 @@ async function texUri(id) {
   })().catch((e) => { texCache.delete(id); throw e; }));
   return texCache.get(id);
 }
-async function loadTextures(fills) { const ids = [...new Set(fills.filter((f) => f.tex).map((f) => f.tex))]; return Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await texUri(id)]))); }
-const sizeName = (S, p) => `${S.id}_${S.expectBBox(p).map((v) => Math.round(v)).join("x")}`;
+
+// Полная проверка тела (BRepCheck, сетка, объём, попарные пересечения) не задерживает чертёж: она запускается, когда новых запросов
+// не было CHECK_IDLE_MS, и приходит отдельным сообщением {id, type:"checked", solid, bbox}. Новый запрос отменяет отложенную проверку.
+const CHECK_IDLE_MS = 400;
+let pendingCheck = null;
+function cancelCheck() { if (pendingCheck) { clearTimeout(pendingCheck.timer); release(pendingCheck.model); pendingCheck = null; } }
+function scheduleCheck(id, model) {
+  cancelCheck();
+  const job = { model, timer: 0 };
+  job.timer = setTimeout(() => {
+    if (pendingCheck !== job) return;
+    pendingCheck = null;
+    try { const r = fullCheck(model); self.postMessage({ id, type: "checked", ...r }); }
+    catch (e) { self.postMessage({ id, type: "checked", solid: { solids: 0, valid: false, watertight: false, bboxOK: false, ok: false, full: true }, error: String((e && e.message) || e) }); }
+    finally { release(model); }
+  }, CHECK_IDLE_MS);
+  pendingCheck = job;
+}
 
 self.onmessage = async ({ data }) => {
   const { id, type } = data;
@@ -99,22 +95,11 @@ self.onmessage = async ({ data }) => {
   try {
     await ready;
     if (type === "draw") {
-      const t0 = performance.now(), built = build(data.article, data.params), { S, p, warnings, solid, pieces, error } = built;
-      if (error) {
-        self.postMessage({ id, type: "drawn", article: S.id, svg: errorSvg(error), W: 1600, H: 400, error,
-          check: { ok: true, segments: 0, margin: 8 }, adjust: { attempts: 0, layout: S.layout, offsetK: 1, shrink: 1, labelShifts: [] },
-          params: p, warnings, bbox: [0, 0, 0], expectBBox: S.expectBBox(p), solid: { solids: 0, valid: false, watertight: false, bboxOK: false, ok: false },
-          name: sizeName(S, p), ms: Math.round(performance.now() - t0) });
-        return;
-      }
-      try {
-        const exp = S.expectBBox(p), chk = pieces ? checkAssembly(S.id, pieces, exp) : checkSolid(S.id, solid, exp);
-        const fills = S.fills ? S.fills(p) : [], textures = await loadTextures(fills);
-        const d = buildDrawing({ fills, textures, paint: S.paint ? S.paint(p, pieces || [solid]) : null, solid, view: S.view, layout: S.layout, makeDims: (k) => [...S.dims(p, k), ...(data.orderOn && S.orderDims ? S.orderDims(p, k) : [])], textLines: withOrder(appendTextLines(S.textLines(p), [...(data.showLen && S.profileLength ? [lengthLine(S.profileLength(p))] : []), ...(data.showRodLen && S.rodLengthLines ? S.rodLengthLines(p) : []), ...swayLines(S, p, data.showSway)]), data.order), extra: S.extraLines ? S.extraLines(p) : [], marks: S.marks ? S.marks(p) : [], soft: !!S.softOverlap, hlr: S.hlr ? S.hlr(p) : null });
-        self.postMessage({ id, type: "drawn", article: S.id, svg: d.svg, W: d.W, H: d.H, check: d.check, adjust: d.adjust, params: p, warnings,
-          bbox: chk.bbox, expectBBox: exp.map((v) => +v.toFixed(3)), solid: { solids: chk.solids, valid: chk.occValid, watertight: chk.watertight, bboxOK: chk.bboxOK, ok: chk.ok },
-          name: sizeName(S, p), ms: Math.round(performance.now() - t0) });
-      } finally { free(solid); free(pieces); }
+      cancelCheck();
+      const opts = { showLen: data.showLen, showRodLen: data.showRodLen, showSway: data.showSway, order: data.order, orderOn: data.orderOn, texUri };
+      const { model, result } = await drawModel(data.article, data.params, opts);
+      self.postMessage({ id, ...result });
+      if (result.error) release(model); else scheduleCheck(id, model);
     } else if (type === "export") {
       const { S, p, solid, pieces, error } = build(data.article, data.params);
       if (error) throw new Error(error);

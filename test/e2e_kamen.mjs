@@ -16,7 +16,7 @@ for (const [name, o] of [["desktop", { viewport: { width: 1500, height: 950 } }]
   const coatVis = (sc) => p.$eval(`${sc} [data-key="coat"]`, (r) => !r.hidden && r.offsetParent !== null);
   const boxVis = (sc) => p.$eval(`${sc} [data-box="Живой край"]`, (r) => !r.hidden && r.offsetParent !== null);
   const edges = (sc) => p.$$eval(`${sc} [data-box="Живой край"] [data-key]`, (a) => a.map((r) => `${r.dataset.key}:${r.querySelector("input").checked ? 1 : 0}`).join());
-  const solidOK = () => p.evaluate(() => { const l = window.__configurator.last; return l.solid.bboxOK && l.solid.valid && window.__checks?.overlap === "OK" && l.check?.ok !== false; });
+  const solidOK = async () => { await p.waitForFunction(() => window.__configurator.last?.solid.full !== false, null, { timeout: 60000 }); return p.evaluate(() => { const l = window.__configurator.last; return l.solid.bboxOK && l.solid.valid && window.__checks?.overlap === "OK" && l.check?.ok !== false; }); };   // полная проверка тела приходит после чертежа
   const texHref = () => p.$eval("#view svg", (s) => (s.querySelector("defs image")?.getAttribute("href") || "").length);
   await p.goto(`http://localhost:${PORT}/`); await p.waitForSelector("#view svg", { timeout: 120000 });
   for (const [tab, art, sc] of [["tops", "STOL", "#controls"], ["tables", "TABLE_H098", 'details.acc[data-acc="top"]']]) {

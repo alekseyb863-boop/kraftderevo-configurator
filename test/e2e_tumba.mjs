@@ -35,7 +35,8 @@ try {
   let L = await last();
   const P = L.params;
   ok(P.W === 780 && P.D === 300 && P.H === 300 && P.profile === "20x20" && P.hmin === 75 && P.hmax === 85 && P.n === 4 && P.hh === 100, "умолчания 780×300×300, 20×20, отступ 75–85, 4 отверстия, 100 к стене: " + JSON.stringify(P));
-  const good = async (m, box) => { const l = await last(), ov = await page.getAttribute("#checks", "data-overlap"), so = await page.getAttribute("#checks", "data-solid");
+  // полная проверка тела (valid, watertight) приходит от воркера отдельным сообщением после чертежа — ждём её
+  const good = async (m, box) => { await wait((l) => l.solid.full !== false); const l = await last(), ov = await page.getAttribute("#checks", "data-overlap"), so = await page.getAttribute("#checks", "data-solid");
     ok(l.solid.ok && l.solid.solids === 1 && l.solid.valid && l.solid.watertight && l.solid.bboxOK && ov === "OK" && so === "OK" && (!box || l.bbox.join("×") === box.join("×")), `${m}: 1 тело, габарит ${l.bbox.join("×")}${box ? " = Длина×Ширина×Высота" : ""}, пересечения ${ov}, тело ${so}, ${l.ms} мс`); return l; };
   await good("умолчания", [780, 300, 300]);
   const body = await page.evaluate(() => document.body.innerText), chk = await page.evaluate(() => window.__checks);

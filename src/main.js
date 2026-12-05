@@ -54,6 +54,7 @@ if (worker) {
     if (data.type === "stage") return showProgress(data);
     if (data.type === "initerror") return showError(data.message + (data.stack ? "\n" + data.stack : ""));
     if (data.type === "ready") { ready = true; clearTimeout(watchdog); $("progress").hidden = true; $("diag").hidden = true; setStatus("готово"); request(0); return; }
+    if (data.type === "checked") return onChecked(data);
     const p = pending.get(data.id); if (!p) return; pending.delete(data.id);
     data.type === "error" ? p.reject(new Error(data.message)) : p.resolve(data);
   };
@@ -391,18 +392,28 @@ function show(r, force) {
   last = r; $("view").innerHTML = r.svg; $("view").dataset.article = r.article;
   syncControls(r.params, force);
   $("warnings").innerHTML = r.warnings.map((w) => `<li${r.error && w === r.error ? ' class="err"' : ""}>${w}</li>`).join("");
+  showChecks(r);
+  if (r.error) { setStatus("ошибка", "err"); setButtons(false); return; }
+  setStatus(`готово · ${r.ms} мс`); setButtons(true);
+}
+/** полная проверка тела пришла отдельным сообщением воркера (позже чертежа) — дополнить результат текущего чертежа */
+function onChecked(m) {
+  if (!last || last.id !== m.id) return;                                   // чертёж уже сменился
+  last.solid = m.solid; if (m.bbox) last.bbox = m.bbox;
+  showChecks(last);
+}
+function showChecks(r) {
   const c = r.check, s = r.solid, a = r.adjust;
   // Отчёт о проверках в интерфейсе не показываем: результаты доступны тестам (window.__checks, data-атрибуты на #checks) и в console.debug.
-  const checks = { overlap: c.ok ? "OK" : "FAIL", solid: s.ok ? "OK" : "FAIL", article: r.article, segments: c.segments, margin: c.margin, attempts: a.attempts, layout: a.layout,
+  // solid.full === false: пока только быстрая проверка (число тел, габарит); полная придёт сообщением "checked"
+  const checks = { overlap: c.ok ? "OK" : "FAIL", solid: s.ok ? "OK" : "FAIL", solidFull: s.full !== false, article: r.article, segments: c.segments, margin: c.margin, attempts: a.attempts, layout: a.layout,
     solids: s.solids, bbox: r.bbox, bboxOK: s.bboxOK };
-  window.__checks = checks; Object.assign($("checks").dataset, { overlap: checks.overlap, solid: checks.solid, attempts: String(a.attempts), solids: String(s.solids), bboxOk: String(!!s.bboxOK) });
+  window.__checks = checks; Object.assign($("checks").dataset, { overlap: checks.overlap, solid: checks.solid, solidFull: String(checks.solidFull), attempts: String(a.attempts), solids: String(s.solids), bboxOk: String(!!s.bboxOK) });
   console.debug("[проверки]", checks);
   if (!c.ok) console.warn("[проверки] есть пересечения текста с линиями чертежа", c);        // для пользователя — ничего (чертёж всё равно подобран лучшим из вариантов)
   // r.error — явная ошибка артикула (например, стойка «Классики» не вписывается в рамку): не подрезаем параметр, показываем текст
   $("info").textContent = r.error || (s.ok ? "" : "Не удалось построить корректное тело для этих параметров — измените размеры или профиль.");
   $("info").hidden = !(r.error || !s.ok);
-  if (r.error) { setStatus("ошибка", "err"); setButtons(false); return; }
-  setStatus(`готово · ${r.ms} мс`); setButtons(true);
 }
 const setButtons = (on) => { for (const id of ["dl-png", "dl-pdf", "dl-stl"]) $(id).disabled = !on; };
 

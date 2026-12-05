@@ -122,3 +122,18 @@ export function checkAssembly(name, parts, expectBBox, tol = 0.01) {
   res.ok = res.perPartOK && res.bboxOK !== false && maxPairVolume < 1e-3;
   return res;
 }
+
+/**
+ * Быстрая проверка для каждой перерисовки (единицы миллисекунд): число тел и габарит == ожидаемому.
+ * Полная проверка (BRepCheck, герметичность сетки, объём, попарные пересечения тел) — checkSolid/checkAssembly, её воркер запускает
+ * вторым шагом, когда пользователь перестал менять параметры (см. src/shared/pipeline.js).
+ * Поля как у checkSolid/checkAssembly; valid/watertight = null (ещё не проверено), full = false.
+ */
+export function quickCheck(name, solid, pieces, expectBBox, tol = 0.01) {
+  const shapes = pieces || [solid], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const s of shapes) { const bb = s.boundingBox; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], bb.bounds[0][k]); hi[k] = Math.max(hi[k], bb.bounds[1][k]); } free(bb); }
+  const size = hi.map((v, k) => v - lo[k]), solids = pieces ? pieces.length : solid.solids.length;
+  const bboxOK = expectBBox ? size.every((v, i) => Math.abs(v - expectBBox[i]) <= tol) : null;
+  return { name, solids, bbox: size.map((v) => +v.toFixed(4)), bboxMin: lo.map((v) => +v.toFixed(3)), bboxOK, occValid: null, watertight: null, full: false,
+    ok: (pieces ? true : solids === 1) && bboxOK !== false };
+}
