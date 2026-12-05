@@ -2,6 +2,7 @@
 // Port of forms/kdlib.py (prism / box / inner_polygon / frame) + fuse + validity checks.
 import * as R from "replicad";
 import { getOC } from "replicad";
+import { MESH, meshOf } from "../render/mesh.js";
 
 /** Extrude polygon pts=[[x,z],...] (plane XZ) over y0..y1. */
 export function prism(pts, y0, y1) {
@@ -77,7 +78,7 @@ export function bisect(f, lo, hi, it = 200) {
 }
 
 /** Verification: one solid, valid, closed (watertight 2-manifold mesh), bbox == intended size. */
-export function checkSolid(name, shape, expectBBox, tol = 0.01) {
+export function checkSolid(name, shape, expectBBox, tol = 0.01, mesh = null) {
   const oc = getOC();
   const res = { name, solids: shape.solids.length, faces: shape.faces.length };
   res.shapeType = shape.wrapped.ShapeType ? String(shape.wrapped.ShapeType().value ?? shape.wrapped.ShapeType()) : "n/a";
@@ -93,7 +94,7 @@ export function checkSolid(name, shape, expectBBox, tol = 0.01) {
   } catch (e) { res.shells = "n/a: " + e.message; } finally { free(ex); }
   res.volume = R.measureVolume(shape);
   // watertight mesh: weld vertices, every edge shared by exactly two triangles with opposite orientation
-  const m = shape.mesh({ tolerance: 0.1, angularTolerance: 0.1 });
+  const m = mesh || meshOf(shape, MESH);                                     // общая сетка тела (render/mesh.js), если уже построена
   const key = new Map(), idx = (i) => { const k = [0, 1, 2].map((c) => Math.round(m.vertices[3 * i + c] * 1e3)).join(","); if (!key.has(k)) key.set(k, key.size); return key.get(k); };
   const edges = new Map(); let bad = 0;
   for (let t = 0; t < m.triangles.length; t += 3) {

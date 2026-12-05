@@ -179,6 +179,7 @@ export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = 
     drawSolid = solid.clone().mirror("XZ", [0, midY, 0]);
   }
   const proj = projectSolid(drawSolid, view.az, view.el, hlr);
+  const mesh = drawSolid === solid ? proj.mesh : null;                      // сетка исходного тела — для проверки тела (pipeline.fullCheck)
   const attempt = (layoutName, k, shrink, search) => {
     const dims = makeDims(k);
     const dimPts = [...dims.flatMap((d) => d.leader ? leaderPts(d, proj.P2) : d.arc ? arcPts(d, proj.P2) : [proj.P2(...d.a), proj.P2(...d.b)]), ...extra.flatMap(([a, b]) => [proj.P2(...a), proj.P2(...b)]), ...marks.flat().map((q) => proj.P2(...q))];
@@ -256,6 +257,6 @@ export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = 
   if (softOk) best.check = { ...c0, ok: true, soft: true, softConflicts: c0.labelVsLabel + c0.labelVsOtherDims };
   const svg = svgString({ ...best, fillsSvg: (paint ? paintSvg(paint, proj.P2, proj.N, best.toPx) : "") + (fills.length ? texturesSvg(fills, textures, proj.P2, proj.N, best.toPx) : "") });
   if (drawSolid !== solid) { try { drawSolid.delete(); } catch { /* ok */ } }
-  return { svg, W: best.W, H: best.H, toPx: best.toPx, P2: proj.P2, N: proj.N, check: best.check, projection: proj.checks, header: best.header,
+  return { svg, mesh, W: best.W, H: best.H, toPx: best.toPx, P2: proj.P2, N: proj.N, check: best.check, projection: proj.checks, header: best.header,
     adjust: { attempts: n, layout: best.layoutName, offsetK: best.k, shrink: best.shrink, labelShifts: best.shifts.map(f2) } };
 }

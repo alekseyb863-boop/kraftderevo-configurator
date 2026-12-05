@@ -3,8 +3,9 @@
 // to the viewer).  For a dimension line given by its two 3D end points the visible parameter intervals are exactly computed (linear constraints), so the
 // output stays vector (just fewer / shorter <line> elements).
 // coarse (необязательно): грубая сетка (угловой допуск 0.35) и без треугольников, обращённых от зрителя (замкнутые тела: их всегда закрывают лицевые) — для больших сборок (столы)
-export function makeOccluder(solid, P2, N, tolerance = 0.1, coarse = false) {
-  const m = solid.mesh({ tolerance, angularTolerance: coarse ? 0.35 : 0.1 }), V = m.vertices, tris = [];
+// m — готовая сетка тела { vertices, triangles } (render/mesh.js), общая с самопроверкой проекции и проверкой тела
+export function makeOccluder(m, P2, N, coarse = false) {
+  const V = m.vertices, tris = [];
   const dep = (i) => N[0] * V[3 * i] + N[1] * V[3 * i + 1] + N[2] * V[3 * i + 2];
   for (let k = 0; k < m.triangles.length; k += 3) {
     const ids = [m.triangles[k], m.triangles[k + 1], m.triangles[k + 2]];

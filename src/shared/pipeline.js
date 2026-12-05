@@ -54,6 +54,7 @@ export async function drawModel(article, raw, opts = {}) {
     const d = buildDrawing({ fills, textures, paint: S.paint ? S.paint(p, pieces || [solid]) : null, solid, view: S.view, layout: S.layout,
       makeDims: (k) => [...S.dims(p, k), ...(opts.orderOn && S.orderDims ? S.orderDims(p, k) : [])], textLines,
       extra: S.extraLines ? S.extraLines(p) : [], marks: S.marks ? S.marks(p) : [], soft: !!S.softOverlap, hlr: S.hlr ? S.hlr(p) : null });
+    model.mesh = d.mesh;                                                    // та же сетка — в полной проверке тела (если тело одно)
     return { model, result: { type: "drawn", article: S.id, svg: d.svg, W: d.W, H: d.H, check: d.check, adjust: d.adjust, params: p, warnings,
       bbox: chk.bbox, expectBBox: exp.map((v) => +v.toFixed(3)), solid: solidInfo(chk), name: sizeName(S, p), ms: Math.round(performance.now() - t0) } };
   } catch (e) { release(model); throw e; }
@@ -61,7 +62,7 @@ export async function drawModel(article, raw, opts = {}) {
 /** полная проверка тела модели из drawModel: { solid, bbox, ms } */
 export function fullCheck(model) {
   const t0 = performance.now(), { S, p, solid, pieces } = model, exp = S.expectBBox(p);
-  const chk = pieces ? checkAssembly(S.id, pieces, exp) : checkSolid(S.id, solid, exp);
+  const chk = pieces ? checkAssembly(S.id, pieces, exp) : checkSolid(S.id, solid, exp, 0.01, model.mesh || null);
   return { solid: solidInfo(chk), bbox: chk.bbox, ms: Math.round(performance.now() - t0) };
 }
 /** для тестов/бенчмарков: чертёж + сразу полная проверка, модель освобождается */
