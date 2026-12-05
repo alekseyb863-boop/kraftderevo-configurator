@@ -376,21 +376,24 @@ function refreshLiveNotes() {
   }
 }
 // ---------- перерисовка: debounce + «последний запрос побеждает» ----------
-function request(delay = 220) { refreshLiveNotes(); clearTimeout(timer); timer = setTimeout(pump, delay); }
+// правка во время расчёта (edited): чертёж показываем, но поля из его параметров не обновляем — иначе syncControls вернёт в них старые значения
+// (с кэшем модели ответ приходит за 1–2 мс, раньше, чем закончился ввод); новый запрос уже стоит в очереди
+let edited = false;
+function request(delay = 220) { refreshLiveNotes(); if (inflight) edited = true; clearTimeout(timer); timer = setTimeout(pump, delay); }
 async function pump() {
   if (!ready || !cur) return;
   if (inflight) { dirty = true; return; }
   const art = cur.id, snapshot = { ...values }, force = syncAll; syncAll = false;
-  inflight = art; dirty = false; setStatus("считаю…", "busy");
+  inflight = art; dirty = false; edited = false; setStatus("считаю…", "busy");
   try {
     const r = await call({ type: "draw", article: art, params: snapshot, showLen: $("show-len").checked, showRodLen: !$("show-rodlen-row").hidden && $("show-rodlen").checked, showSway: !$("show-sway-row").hidden && $("show-sway").checked, order: $("show-order").checked ? $("order-no").value : "", orderOn: $("show-order").checked });
-    if (!dirty && cur.id === art) show(r, force);
+    if (!dirty && cur.id === art) show(r, force, edited);
   } catch (e) { setStatus("ошибка: " + e.message, "err"); console.error(e); }
   finally { inflight = null; if (dirty) request(0); }
 }
-function show(r, force) {
+function show(r, force, stale = false) {
   last = r; $("view").innerHTML = r.svg; $("view").dataset.article = r.article;
-  syncControls(r.params, force);
+  if (stale) syncAll = syncAll || force; else syncControls(r.params, force);
   $("warnings").innerHTML = r.warnings.map((w) => `<li${r.error && w === r.error ? ' class="err"' : ""}>${w}</li>`).join("");
   showChecks(r);
   if (r.error) { setStatus("ошибка", "err"); setButtons(false); return; }

@@ -10,7 +10,7 @@ import { meta } from "../shared/registry.js";
 import { free } from "../shared/lib/model.js";
 import { tableStlFiles } from "../shared/lib/tableExport.js";
 import { setFonts } from "../shared/render/fonts.js";
-import { build, drawModel, fullCheck, release, sizeName } from "../shared/pipeline.js";
+import { build, drawModel, fullCheck, release, sizeName, geoCache } from "../shared/pipeline.js";
 
 let resolveBase;
 const basePromise = new Promise((r) => (resolveBase = r));
@@ -74,10 +74,16 @@ async function texUri(id) {
 // Полная проверка тела (BRepCheck, сетка, объём, попарные пересечения) не задерживает чертёж: она запускается, когда новых запросов
 // не было CHECK_IDLE_MS, и приходит отдельным сообщением {id, type:"checked", solid, bbox}. Новый запрос отменяет отложенную проверку.
 const CHECK_IDLE_MS = 400;
+// кэш геометрии (одна последняя модель + её проекция и результат полной проверки): «№ заказа», галочки, цвет/тон не пересобирают тело
+const cache = geoCache();
 let pendingCheck = null;
 function cancelCheck() { if (pendingCheck) { clearTimeout(pendingCheck.timer); release(pendingCheck.model); pendingCheck = null; } }
 function scheduleCheck(id, model) {
   cancelCheck();
+  if (model.geo && model.geo.checked) {                    // та же геометрия уже проверена -> результат сразу, без ожидания
+    try { self.postMessage({ id, type: "checked", ...fullCheck(model) }); } finally { release(model); }
+    return;
+  }
   const job = { model, timer: 0 };
   job.timer = setTimeout(() => {
     if (pendingCheck !== job) return;
@@ -97,7 +103,7 @@ self.onmessage = async ({ data }) => {
     if (type === "draw") {
       cancelCheck();
       const opts = { showLen: data.showLen, showRodLen: data.showRodLen, showSway: data.showSway, order: data.order, orderOn: data.orderOn, texUri };
-      const { model, result } = await drawModel(data.article, data.params, opts);
+      const { model, result } = await drawModel(data.article, data.params, opts, cache);
       self.postMessage({ id, ...result });
       if (result.error) release(model); else scheduleCheck(id, model);
     } else if (type === "export") {
