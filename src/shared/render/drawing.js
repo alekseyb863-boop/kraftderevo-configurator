@@ -2,13 +2,15 @@
 // with the geometric text-overlap check and an automatic layout adjustment (label shifts, dimension offsets, other layout, shrink).
 import { projectSolid } from "./projection.js";
 import { buildDim, pt } from "./dimensions.js";
-import { layoutTextBlock, textSvg } from "./text.js";
+import { layoutTextBlock, textSvg, headerLineCount } from "./text.js";
 import { overlapCheck } from "./overlap.js";
 import { buildLeader, leaderPts } from "./leaders.js";
 import { buildArc, arcPts } from "./arcs.js";
 export { dim, dimAB } from "./dimhelpers.js";
 
 const ext = (pts) => [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
+const nRows = (block, style, W) => headerLineCount(block, style, W);
+const hdrH = (nText, titleTop, titleToBody, step, pad) => (nText > 1 ? titleTop + titleToBody + Math.max(0, nText - 2) * step + pad : 100);
 
 // ---- the three layouts of the Python originals ----
 // "forms": forms/kdrender.py (1200x1400, fit to the free region below the header)
@@ -16,9 +18,10 @@ const ext = (pts) => [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p)
 // "table": H098 reference render script (render_*.py) (1600x1000, equal-aspect axes with fixed data margins)
 // opt.shrink (<=1) additionally scales the drawing down about the centre of its free region (used by the auto-adjust).
 export const LAYOUTS = {
-  forms(lines, dimPts, nText, opt = {}) {
+  forms(lines, dimPts, textBlock, opt = {}) {
     const W = 1200, H = 1400, shrink = opt.shrink ?? 1;
-    const hdr = nText > 1 ? 36 + 52 + (nText - 2) * 40 + 50 : 100;
+    const col = { sizes: [30, 17], left: 30, right: 30, colGap: 20, titleTop: 36, bodyTop: 88, lineStep: 40 };
+    const hdr = hdrH(nRows(textBlock, col, W), 36, 52, 40, 50);
     const all = [...lines.flat(), ...dimPts], [xmin, ymin, xmax, ymax] = ext(all);
     const padx = 120, padb = 90, padt = 25;
     const px = Math.min((W - 2 * padx) / (xmax - xmin), (H - hdr - padb - padt) / (ymax - ymin)) * shrink;
@@ -26,12 +29,13 @@ export const LAYOUTS = {
     const X0 = cx - W / 2 / px, Y0 = cy - regCy / px, Y1 = Y0 + H / px;
     return { W, H, scale: px, toPx: (p) => [(p[0] - X0) * px, (Y1 - p[1]) * px],
       style: { geomLW: pt(1.8), dimLW: pt(0.9), fs: 16, extGap: (L, s) => Math.min(24 / s, L * 0.25), extOver: (s) => 14 / s,
-        sizes: [30, 17], pos: (i) => ({ x: 30, top: 36 + (i === 0 ? 0 : 52 + (i - 1) * 40) }) } };
+        ...col, pos: (i) => ({ x: 30, top: 36 + (i === 0 ? 0 : 52 + (i - 1) * 40) }) } };
   },
   // "wide": как "forms", но страница 1600×1000 (альбомная) — для длинных фигур (Тумба кух.)
-  wide(lines, dimPts, nText, opt = {}) {
+  wide(lines, dimPts, textBlock, opt = {}) {
     const W = 1600, H = 1000, shrink = opt.shrink ?? 1;
-    const hdr = nText > 1 ? 36 + 52 + (nText - 2) * 40 + 50 : 100;
+    const col = { sizes: [30, 17], left: 30, right: 30, colGap: 24, titleTop: 36, bodyTop: 88, lineStep: 40 };
+    const hdr = hdrH(nRows(textBlock, col, W), 36, 52, 40, 50);
     const all = [...lines.flat(), ...dimPts], [xmin, ymin, xmax, ymax] = ext(all);
     const padx = 90, padb = 50, padt = 15;
     const px = Math.min((W - 2 * padx) / (xmax - xmin), (H - hdr - padb - padt) / (ymax - ymin)) * shrink;
@@ -39,24 +43,27 @@ export const LAYOUTS = {
     const X0 = cx - W / 2 / px, Y0 = cy - regCy / px, Y1 = Y0 + H / px;
     return { W, H, scale: px, toPx: (p) => [(p[0] - X0) * px, (Y1 - p[1]) * px],
       style: { geomLW: pt(1.8), dimLW: pt(0.9), fs: 16, extGap: (L, s) => Math.min(24 / s, L * 0.25), extOver: (s) => 14 / s,
-        sizes: [30, 17], pos: (i) => ({ x: 30, top: 36 + (i === 0 ? 0 : 52 + (i - 1) * 40) }) } };
+        ...col, pos: (i) => ({ x: 30, top: 36 + (i === 0 ? 0 : 52 + (i - 1) * 40) }) } };
   },
-  leg(lines, dimPts, nText, opt = {}) {
+  leg(lines, dimPts, textBlock, opt = {}) {
     const W = 1200, H = 1400, [xmin, ymin, xmax, ymax] = ext(lines.flat()), cx = (xmin + xmax) / 2, mx = 150, mb = 150, shrink = opt.shrink ?? 1;
     const px = Math.min(W / (xmax - xmin + 2 * mx), (H - 315 - 20) / (ymax - ymin + mb)) * shrink;
     const Y0 = ymin - mb - 20 / px, Y1 = Y0 + H / px, X0 = cx - W / px / 2;
     return { W, H, scale: px, toPx: (p) => [(p[0] - X0) * px, (Y1 - p[1]) * px],
       style: { geomLW: pt(1.8), dimLW: pt(0.9), fs: 16, extGap: (L) => Math.min(25, L * 0.2), extOver: () => 30,
-        sizes: [26, 17], pos: (i) => ({ x: 30, top: 35 + (i === 0 ? 0 : 50 + (i - 1) * 42) }) } };
+        sizes: [26, 17], left: 30, right: 30, colGap: 20, titleTop: 35, bodyTop: 85, lineStep: 42,
+        pos: (i) => ({ x: 30, top: 35 + (i === 0 ? 0 : 50 + (i - 1) * 42) }) } };
   },
-  table(lines, dimPts, nText, opt = {}) {
+  table(lines, dimPts, textBlock, opt = {}) {
     const W = 1600, H = 1000, [xmin, ymin, xmax, ymax] = ext(lines.flat()), shrink = opt.shrink ?? 1;
     const X0 = xmin - 300, X1 = xmax + 250, Y0 = ymin - 250, Y1 = ymax + 330;
     const sc = Math.min(W / (X1 - X0), H / (Y1 - Y0)) * shrink, offx = (W - (X1 - X0) * sc) / 2, offy = (H - (Y1 - Y0) * sc) / 2;
     const toPx = (p) => [(p[0] - X0) * sc + offx, (Y1 - p[1]) * sc + offy];
+    const [left, titleTop] = toPx([X0 + 40, Y1 - 45]);
     return { W, H, scale: sc, toPx,
       style: { geomLW: pt(1.5), dimLW: pt(0.9), fs: 15, extGap: (L) => Math.min(60, L * 0.2), extOver: () => 40,
-        sizes: [22, 15], pos: (i) => { const [x, top] = toPx([X0 + 40, Y1 - 45 - i * 62]); return { x, top }; } } };
+        sizes: [22, 15], left, right: 40, colGap: 24, titleTop, bodyTop: titleTop + 62, lineStep: 62,
+        pos: (i) => { const [x, top] = toPx([X0 + 40, Y1 - 45 - i * 62]); return { x, top }; } } };
   },
 };
 
@@ -175,9 +182,9 @@ export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = 
   const attempt = (layoutName, k, shrink, search) => {
     const dims = makeDims(k);
     const dimPts = [...dims.flatMap((d) => d.leader ? leaderPts(d, proj.P2) : d.arc ? arcPts(d, proj.P2) : [proj.P2(...d.a), proj.P2(...d.b)]), ...extra.flatMap(([a, b]) => [proj.P2(...a), proj.P2(...b)]), ...marks.flat().map((q) => proj.P2(...q))];
-    const L = LAYOUTS[layoutName](proj.lines, dimPts, textLines.length, { shrink }), { W, H, toPx, style } = L;
+    const L = LAYOUTS[layoutName](proj.lines, dimPts, textLines, { shrink }), { W, H, toPx, style } = L;
     const geom = proj.lines.map((pl) => pl.map(toPx)), extraPx = extra.map(([a, b]) => [toPx(proj.P2(...a)), toPx(proj.P2(...b))]), marksPx = marks.map((pl) => pl.map((q) => toPx(proj.P2(...q)))), geomAll = [...geom, ...extraPx, ...marksPx];
-    const header = layoutTextBlock(textLines, style);
+    const header = layoutTextBlock(textLines, style, W);
     const shifts = dims.map((d) => d.shift || 0);
     const build = () => dims.map((d, i) => d.leader ? buildLeader(d, { P2: proj.P2, toPx, style, occ: proj.occ }) : d.arc ? buildArc(d, { P2: proj.P2, toPx, style }) : buildDim({ ...d, shift: shifts[i] }, { P2: proj.P2, toPx, scale: L.scale, style, occ: proj.occ }));
     const run = () => { const built = build(); return { built, check: overlapCheck({ geom: geomAll, dims: built, header, W, H, margin }) }; };

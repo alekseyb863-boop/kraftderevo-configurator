@@ -5,5 +5,10 @@ export function orderTitle(raw) {
   if (!s) return "";
   return /^заказ(\s|$|[№#:])/i.test(s) ? s : `Заказ ${s}`;
 }
-/** строки текстового блока с заголовком заказа (первая строка — крупная жирная, остальные — обычные) */
-export const withOrder = (lines, raw) => { const t = orderTitle(raw); return t ? [t, ...lines] : lines; };
+/** строки текстового блока с заголовком заказа (первая строка — крупная жирная, остальные — обычные; у колоночного блока «Стол» становится обычной строкой над колонками) */
+export const withOrder = (lines, raw) => {
+  const t = orderTitle(raw);
+  if (!t) return lines;
+  if (Array.isArray(lines)) return [t, ...lines];
+  return { title: t, lead: [lines.title, ...(lines.lead || [])].filter(Boolean), columns: lines.columns, extras: lines.extras };
+};

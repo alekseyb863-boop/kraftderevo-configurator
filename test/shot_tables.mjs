@@ -24,7 +24,7 @@ for (const [name, o] of [["desktop", { viewport: { width: 1500, height: 950 }, a
   await p.screenshot({ path: `${OUT}/ui_${name}_stoly_nozhki.png`, fullPage: name === "mobile" });
   await p.click('.leg-tiles .tile[data-article="TABLE_SHP3"]'); await wait(p, () => window.__configurator.last?.article === "TABLE_SHP3");
   ok(await p.evaluate(() => window.__configurator.last.params.tone) === "705_moreny_dub" && await st() === "top:false,legs:true", `${name}: смена ножек сохраняет столешницу и открытый блок`);
-  ok(await p.$eval("#view svg", (s) => !s.querySelector("#paint") && !!s.querySelector('[data-text="Цвет ножек: Черный"]')), `${name}: по умолчанию без окрашивания — белые, в тексте «Цвет ножек: Черный»`);
+  ok(await p.$eval("#view svg", (s) => !s.querySelector("#paint") && !!s.querySelector('[data-text="Цвет: Черный"]')), `${name}: по умолчанию без окрашивания — белые, в тексте «Цвет: Черный»`);
   await p.click('[data-key="paint"] input'); await wait(p, () => window.__configurator.last?.params.paint === true);
   ok(await p.$eval("#view svg", (s) => !!s.querySelector("#paint path")), `${name}: с окрашиванием — ножки залиты`);
   await p.click("#reset"); await wait(p, () => window.__configurator.last?.params.paint === false && window.__configurator.last?.params.legColor === "Черный");

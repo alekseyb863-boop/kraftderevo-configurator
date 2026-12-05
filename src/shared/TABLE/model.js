@@ -152,8 +152,23 @@ function makeTable({ leg: LS, kind, w, l, arm, same }) {
       ];
     },
     textLines(p) {
-      const pr = p.lp.profile && LS.textLines(p.lp).find((t) => /^Профиль /.test(t));
-      return ["Стол", ...topLines(p), `Ножки: ${legName}`, `Цвет ножек: ${p.legColor}`, ...(pr ? [pr.replace(/^Профиль /, "Профиль ножек: ")] : []), `Высота стола: ${p.legH + p.T} мм`];
+      const top = topLines(p);
+      const used = new Set();
+      const pick = (re) => { const a = top.filter((t) => re.test(t)); a.forEach((s) => used.add(s)); return a; };
+      const material = pick(/^Материал:/), len = pick(/^Длина:/), wid = pick(/^Ширина:/);
+      const tone = pick(/^Тон:/), coat = pick(/^Покрытие:/);
+      pick(/^Толщина:/);                                          // толщина — в третьей колонке
+      const other = top.filter((t) => !used.has(t));              // прочие строки столешницы (кромка, форма), если появятся
+      const col1 = ["Столешница", ...material, ...len, ...wid, ...tone, ...coat, ...other];
+      const prof = (LS.textLines(p.lp) || [])
+        .filter((t) => /^Профиль/.test(t) && !/прутк|диаметр|Ø/i.test(t))
+        .map((t) => t
+          .replace(/^Профиль ножек:\s*/, "Профиль: ")
+          .replace(/^Профиль подстолья:\s*/, "Профиль: ")
+          .replace(/^Профиль\s+(?=\d)/, "Профиль: "));
+      const col2 = ["Ножки:", legName, ...prof, `Цвет: ${p.legColor}`];
+      const col3 = [`Высота ножек: ${p.legH} мм`, `Толщина столешницы: ${p.T} мм`, `Общая высота стола: ${p.legH + p.T} мм`];
+      return { title: "Стол", columns: [col1, col2, col3] };
     },
   });
   return S;

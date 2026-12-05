@@ -11,6 +11,7 @@ import { buildDrawing } from "../shared/render/drawing.js";
 import { setFonts } from "../shared/render/fonts.js";
 import { lengthLine } from "../shared/lib/length.js";
 import { withOrder } from "../shared/lib/order.js";
+import { appendTextLines } from "../shared/render/text.js";
 import { swayLine } from "../shared/lib/sway.js";
 /** строка «Раскачка…» (если включена и у артикула есть расчёт) */
 const swayLines = (S, p, on) => { if (!on || !S.sway) return []; const r = S.sway(p); return r ? [swayLine(r)] : []; };
@@ -108,7 +109,7 @@ self.onmessage = async ({ data }) => {
       try {
         const exp = S.expectBBox(p), chk = pieces ? checkAssembly(S.id, pieces, exp) : checkSolid(S.id, solid, exp);
         const fills = S.fills ? S.fills(p) : [], textures = await loadTextures(fills);
-        const d = buildDrawing({ fills, textures, paint: S.paint ? S.paint(p, pieces || [solid]) : null, solid, view: S.view, layout: S.layout, makeDims: (k) => [...S.dims(p, k), ...(data.orderOn && S.orderDims ? S.orderDims(p, k) : [])], textLines: withOrder([...S.textLines(p), ...(data.showLen && S.profileLength ? [lengthLine(S.profileLength(p))] : []), ...(data.showRodLen && S.rodLengthLines ? S.rodLengthLines(p) : []), ...swayLines(S, p, data.showSway)], data.order), extra: S.extraLines ? S.extraLines(p) : [], marks: S.marks ? S.marks(p) : [], soft: !!S.softOverlap, hlr: S.hlr ? S.hlr(p) : null });
+        const d = buildDrawing({ fills, textures, paint: S.paint ? S.paint(p, pieces || [solid]) : null, solid, view: S.view, layout: S.layout, makeDims: (k) => [...S.dims(p, k), ...(data.orderOn && S.orderDims ? S.orderDims(p, k) : [])], textLines: withOrder(appendTextLines(S.textLines(p), [...(data.showLen && S.profileLength ? [lengthLine(S.profileLength(p))] : []), ...(data.showRodLen && S.rodLengthLines ? S.rodLengthLines(p) : []), ...swayLines(S, p, data.showSway)]), data.order), extra: S.extraLines ? S.extraLines(p) : [], marks: S.marks ? S.marks(p) : [], soft: !!S.softOverlap, hlr: S.hlr ? S.hlr(p) : null });
         self.postMessage({ id, type: "drawn", article: S.id, svg: d.svg, W: d.W, H: d.H, check: d.check, adjust: d.adjust, params: p, warnings,
           bbox: chk.bbox, expectBBox: exp.map((v) => +v.toFixed(3)), solid: { solids: chk.solids, valid: chk.occValid, watertight: chk.watertight, bboxOK: chk.bboxOK, ok: chk.ok },
           name: sizeName(S, p), ms: Math.round(performance.now() - t0) });
