@@ -1,4 +1,4 @@
-// «Столы»: умолчание отступов ножек при живом крае слэба — 75 мм; ручное значение не перезаписывается; «Сбросить» — по той же логике.
+// «Столы»: умолчание отступов ножек при живом крае слэба — 100 мм по ширине и 200 мм по длине; ручное значение не перезаписывается; «Сбросить» — по той же логике.
 //   node test/e2e_otstup.mjs
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -22,16 +22,16 @@ for (const [name, o] of [["desktop", { viewport: { width: 1500, height: 950 } }]
   ok(await off() === "0/0", `${name}: по умолчанию (дерево) отступы 0/0`);
   await open(top); await p.selectOption(`${top} [data-key="species"] select`, "Слэб");
   await params(() => window.__configurator.last?.params.species === "Слэб");
-  ok(await off() === "75/75", `${name}: слэб с живым краем — отступы 75/75`);
-  await open(legs); ok(await inp("offW") === "75" && await inp("offL") === "75", `${name}: поля отступов показывают 75`);
+  ok(await off() === "100/200", `${name}: слэб с живым краем — отступы 100/200`);
+  await open(legs); ok(await inp("offW") === "100" && await inp("offL") === "200", `${name}: поля отступов показывают 100 и 200`);
   await p.click(`${legs} .tile[data-article="TABLE_H031"]`); await params(() => window.__configurator.last?.article === "TABLE_H031");
-  ok(await off() === "75/75", `${name}: другие ножки — тоже 75/75`);
+  ok(await off() === "100/200", `${name}: другие ножки — тоже 100/200`);
   await open(top);
   for (const k of ["edgeB", "edgeF"]) await p.click(`${top} [data-key="${k}"] input`);
   await params(() => { const q = window.__configurator.last?.params; return q && !q.edgeB && !q.edgeF; });
   ok(await off() === "0/0", `${name}: все галочки живого края сняты — отступы 0/0`);
   await p.click(`${top} [data-key="edgeF"] input`); await params(() => window.__configurator.last?.params.edgeF);
-  ok(await off() === "75/75", `${name}: галочка снова есть — 75/75`);
+  ok(await off() === "100/200", `${name}: галочка снова есть — 100/200`);
   // ручное уменьшение до 20 — без предупреждений и не перезаписывается
   await open(legs);
   for (const k of ["offW", "offL"]) { await p.fill(`[data-key="${k}"] input[type=number]`, "20"); await p.press(`[data-key="${k}"] input[type=number]`, "Tab"); }
@@ -44,7 +44,7 @@ for (const [name, o] of [["desktop", { viewport: { width: 1500, height: 950 } }]
   await p.click("#reset"); await params(() => window.__configurator.last?.params.species === "Дуб" && window.__configurator.last.params.offW === 0);
   ok(await off() === "0/0", `${name}: «Сбросить» (дерево) — 0/0`);
   await open(top); await p.selectOption(`${top} [data-key="species"] select`, "Слэб"); await params(() => window.__configurator.last?.params.species === "Слэб");
-  ok(await off() === "75/75", `${name}: после сброса снова слэб — 75/75`);
+  ok(await off() === "100/200", `${name}: после сброса снова слэб — 100/200`);
   await p.selectOption(`${top} [data-key="species"] select`, "Камень"); await params(() => window.__configurator.last?.params.species === "Камень");
   ok(await off() === "0/0", `${name}: материал не слэб — 0/0`);
   ok(errs.length === 0, `${name}: ошибок консоли нет ${errs.join(" | ")}`);
