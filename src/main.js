@@ -40,7 +40,7 @@ try { worker = new Worker(new URL("./worker/cad.worker.js", import.meta.url), { 
 catch (e) { showError("не удалось создать фоновый поток (Web Worker): " + e.message + ". Нужен современный браузер (Chrome 80+/Safari 15+)."); }
 if (worker) {
   worker.onmessage = ({ data }) => {
-    if (data.type === "meta") { articles = data.articles; byId = Object.fromEntries(articles.map((a) => [a.id, a])); buildTiles(); const h = decodeURIComponent(location.hash.slice(1)); if (h === "tables") setTab("tables"); else if (h in byId) { tabArticle[byId[h].tab] = h; setTab(byId[h].tab); } else setTab("legs"); return; }
+    if (data.type === "meta") { articles = data.articles; byId = Object.fromEntries(articles.map((a) => [a.id, a])); buildTiles(); const h = decodeURIComponent(location.hash.slice(1)); if (h === "tables") setTab("tables"); else if (h in byId) { tabArticle[byId[h].tab] = h; if (byId[h].tab === "tables") tableBaseManual = true; setTab(byId[h].tab); } else setTab("legs"); return; }
     if (data.type === "stage") return showProgress(data);
     if (data.type === "initerror") return showError(data.message + (data.stack ? "\n" + data.stack : ""));
     if (data.type === "ready") { ready = true; clearTimeout(watchdog); $("progress").hidden = true; $("diag").hidden = true; setStatus("готово"); request(0); return; }
@@ -61,7 +61,12 @@ $("diag-copy").onclick = async () => { try { await navigator.clipboard.writeText
 let tab = "legs";
 const tabArticle = {};
 const TABLE_DEFAULT = "TABLE_H098";                             // вкладка «Столы»: ножки по умолчанию — подстолье Н098
+const TABLE_SLAB_DEFAULT = "TABLE_KLASSIKA";                    // для столешницы из слэба — подстолье Классика (если пользователь сам не выбрал другие ножки)
+let tableBaseManual = false;                                   // true: ножки на «Столах» выбраны вручную (плитка или ссылка), автосмену на Классику не делать
 let accOpen = "top";                                            // «Столы»: открытый блок аккордеона (top | legs)                                          // последний выбранный артикул на каждой вкладке
+function preferredTableBase(species) {
+  return species === "Слэб" && byId[TABLE_SLAB_DEFAULT] ? TABLE_SLAB_DEFAULT : TABLE_DEFAULT;
+}
 function setTab(t) {
   tab = t; document.body.className = "tab-" + t;
   for (const b of document.querySelectorAll(".tabs .tab")) b.setAttribute("aria-selected", String(b.dataset.tab === t));
@@ -139,6 +144,11 @@ function selectArticle(id) {
   if (keep) for (const c of cur.controls) if (!c.key.startsWith("leg_") && c.key in keep) values[c.key] = keep[c.key];
   if (!keep) manual = new Set();
   applyAuto();
+  // слэб: если ножки ещё не выбирали вручную, ставим Классику (в том числе при первом заходе, если материал по умолчанию — слэб)
+  if (cur.tab === "tables" && !tableBaseManual) {
+    const want = preferredTableBase(values.species);
+    if (want && id !== want && byId[want]) return selectArticle(want);
+  }
   for (const b of $("tiles").querySelectorAll(".tile")) b.setAttribute("aria-checked", String(b.dataset.article === id));
   $("about").textContent = cur.about; history.replaceState(null, "", "#" + id);
   $("show-rodlen-row").hidden = !cur.hasRodLength;
@@ -182,7 +192,7 @@ function controlRow(c) {
     const unit = c.unit ?? "мм";
     row.innerHTML = `<span>${c.label}</span><select aria-label="${c.label}">${c.options.map((o) => `<option value="${o.value}">${o.label}${unit ? " " + unit : ""}</option>`).join("")}</select>`;
     const s = row.querySelector("select"); s.value = values[c.key];
-    s.onchange = () => { values[c.key] = s.value; refreshThumbs(); applyAuto(); applyDepends(); syncAll = true; request(0); };
+    s.onchange = () => { values[c.key] = s.value; refreshThumbs(); applyAuto(); applyDepends(); if (c.key === "species") maybeSwitchTableBase(); syncAll = true; request(0); };
   } else if (c.type === "swatch") {
     // выбор тона: сетка миниатюр текстур выбранного материала
     row.className = "row swatch";
@@ -225,6 +235,12 @@ function applyAuto() {
     if (row) for (const el of row.querySelectorAll("input")) el.value = v;
   }
 }
+/** смена материала на «Слэб»: переключить ножки на Классику, если пользователь сам их ещё не выбирал */
+function maybeSwitchTableBase() {
+  if (cur?.tab !== "tables" || tableBaseManual) return;
+  const want = preferredTableBase(values.species);
+  if (want && cur.id !== want && byId[want]) selectArticle(want);
+}
 /** перерисовать миниатюры, зависящие от других полей (тон -> порода) */
 function refreshThumbs() { for (const r of $("controls").querySelectorAll(".row.swatch")) r.__thumbs?.(); }
 /** соседние поля с общим c.box («Живой край») — в один блок с заголовком; видимость блока — по showIf/hideIf первого поля */
@@ -266,7 +282,7 @@ function buildTableControls(box) {
   const tables = articles.filter((a) => a.tab === "tables"), esc = (x) => String(x).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const grid = document.createElement("div"); grid.className = "tiles leg-tiles"; grid.setAttribute("role", "radiogroup"); grid.setAttribute("aria-label", "Ножки");
   grid.innerHTML = tables.map((a) => `<button type="button" class="tile" role="radio" aria-checked="${a.id === cur.id}" data-article="${a.id}" title="${esc(a.about)}"><b>${esc(a.cardLabel)}</b><small>${esc(a.cardSubtitle ?? "")}</small></button>`).join("");
-  for (const b of grid.querySelectorAll(".tile")) b.onclick = () => { if (b.dataset.article !== cur.id) selectArticle(b.dataset.article); };
+  for (const b of grid.querySelectorAll(".tile")) b.onclick = () => { if (b.dataset.article !== cur.id) { tableBaseManual = true; selectArticle(b.dataset.article); } };
   legs.append(grid);
   const lc = cur.controls.filter((c) => c.group === "legs"), main = lc.filter((c) => !c.extra), extra = lc.filter((c) => c.extra);
   for (const c of main) legs.append(controlRow(c));
@@ -315,7 +331,7 @@ $("show-sway").onchange = () => request(0);
 // «№ заказа»: поле активно только при включённой галочке; номер — крупный заголовок чертежа
 $("show-order").onchange = () => { const on = $("show-order").checked; $("order-no").disabled = !on; if (on) $("order-no").focus(); if ($("order-no").value.trim() || cur?.hasOrderDims) request(0); };
 $("order-no").oninput = () => request();                                  // «Показать метраж»: перерисовать с/без строки метража
-$("reset").onclick = () => { values = { ...cur.defaults }; manual = new Set(); applyAuto(); buildControls(); request(0); };
+$("reset").onclick = () => { values = { ...cur.defaults }; manual = new Set(); tableBaseManual = false; applyAuto(); buildControls(); request(0); };
 
 function refreshLiveNotes() {
   for (const el of $("controls").querySelectorAll("[data-live-note]")) {

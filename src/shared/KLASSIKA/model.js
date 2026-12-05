@@ -110,9 +110,9 @@ export function derive({ L, WT, WB, H, D }, a, b) {
 const dv = (p) => { const pr = prof(p); return derive(p, pr.a, pr.b); };
 
 export const spec = {
-  id: "KLASSIKA", type: "Подстолье", category: "Ножки и опоры", name: "Подстолье «Классика»",
-  about: "Подстолье «Классика»: две ножки Н027-1 без верхней галки, лонжерон внизу и рамка сверху", controls,
-  cardLabel: "Классика", cardSubtitle: "Арт. Н018, 0130", cardTooltip: ["Подстолье «Классика»", "Арт. Н018, 0130"],
+  id: "KLASSIKA", type: "Подстолье", category: "Подстолья", name: "Подстолье Классика",
+  about: "Подстолье Классика: две ножки Н027-1 без верхней галки, лонжерон внизу и рамка сверху", controls,
+  cardLabel: "Классика", cardSubtitle: "Арт. Н018, 0130", cardTooltip: ["Подстолье Классика", "Арт. Н018, 0130"],
   normalize(raw) {
     const { p, warnings } = baseNormalize(controls, raw);
     const err = dv(p).error;
@@ -149,5 +149,5 @@ export const spec = {
       dimAB([xb, -WB / 2, 0], [xb, WB / 2, 0], [hx + O, -WB / 2, 0], [hx + O, WB / 2, 0], `${WB} мм`),
       dim([-hx, -hy, 0], [-hx, -hy, H], `${H} мм`, [-O, 0, 0])];
   },
-  textLines: (p) => ["Подстолье «Классика» Н018, 0130", `Профиль ${prof(p).label} мм`, `Цвет: ${p.color}`, `Длина: ${p.L} мм`, `Ширина верха: ${p.WT} мм`, `Ширина низа: ${p.WB} мм`, `Высота: ${p.H} мм`],
+  textLines: (p) => ["Подстолье Классика", `Профиль ${prof(p).label} мм`, `Цвет: ${p.color}`, `Длина: ${p.L} мм`, `Ширина верха: ${p.WT} мм`, `Ширина низа: ${p.WB} мм`, `Высота: ${p.H} мм`],
 };
