@@ -19,7 +19,7 @@ const swayLines = (S, p, on) => { if (!on || !S.sway) return []; const r = S.swa
 
 let resolveBase;
 const basePromise = new Promise((r) => (resolveBase = r));
-const WASM_SIZE_HINT = 22_980_260;                       // ~23 МБ: ориентир для процентов (сервер отдаёт gzip, content-length не совпадает с реальным размером)
+const WASM_SIZE_HINT = 22_942_327;                       // ~23 МБ: ориентир для процентов (сервер отдаёт gzip, content-length не совпадает с реальным размером)
 const stage = (text, extra = {}) => self.postMessage({ type: "stage", text, ...extra });
 /** скачать файл с отчётом о ходе загрузки (мобильный интернет: 23 МБ видно, что идёт, а не «висит») */
 async function fetchBytes(url, label, sizeHint, report = false) {

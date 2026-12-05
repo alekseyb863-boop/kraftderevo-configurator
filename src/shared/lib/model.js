@@ -70,12 +70,16 @@ export function checkSolid(name, shape, expectBBox, tol = 0.01) {
   const oc = getOC();
   const res = { name, solids: shape.solids.length, faces: shape.faces.length };
   res.shapeType = shape.wrapped.ShapeType ? String(shape.wrapped.ShapeType().value ?? shape.wrapped.ShapeType()) : "n/a";
-  try { res.occValid = new oc.BRepCheck_Analyzer(shape.wrapped, true).IsValid(); } catch (e) { res.occValid = "n/a: " + e.message; }
+  // объекты OpenCascade, созданные через new, освобождаются явно (иначе память WASM растёт с каждой проверкой)
+  let an = null;
+  try { an = new oc.BRepCheck_Analyzer(shape.wrapped, true); res.occValid = an.IsValid(); } catch (e) { res.occValid = "n/a: " + e.message; } finally { free(an); }
+  let ex = null;
   try {
-    const ex = new oc.TopExp_Explorer(shape.wrapped, oc.TopAbs_ShapeEnum.TopAbs_SHELL, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
-    let n = 0, closed = true; for (; ex.More(); ex.Next()) { n++; const sh = oc.TopoDS.Shell(ex.Current()); closed = closed && oc.BRep_Tool.IsClosed(sh); }
+    ex = new oc.TopExp_Explorer(shape.wrapped, oc.TopAbs_ShapeEnum.TopAbs_SHELL, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+    let n = 0, closed = true;
+    for (; ex.More(); ex.Next()) { n++; const cur = ex.Current(), sh = oc.TopoDS.Shell(cur); closed = closed && oc.BRep_Tool.IsClosed(sh); free(sh, cur); }
     res.shells = n; res.shellClosed = closed;
-  } catch (e) { res.shells = "n/a: " + e.message; }
+  } catch (e) { res.shells = "n/a: " + e.message; } finally { free(ex); }
   res.volume = R.measureVolume(shape);
   // watertight mesh: weld vertices, every edge shared by exactly two triangles with opposite orientation
   const m = shape.mesh({ tolerance: 0.1, angularTolerance: 0.1 });

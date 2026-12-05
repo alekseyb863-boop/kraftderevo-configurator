@@ -34,21 +34,30 @@ const hull2 = (P) => { P = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]); co
  *  целиком попадающие в проекцию этого 3D-бокса }. Силуэтные контуры (outline) остаются всегда. */
 export function projectSolid(solid, azDeg, elDeg, hlr = null) {
   const view = makeView(azDeg, elDeg), { N, RIGHT, P2 } = view;
+  const del = (...o) => { for (const x of o) { try { x && x.delete(); } catch { /* already freed */ } } };
   const camera = new R.ProjectionCamera(N.map((x) => x * 5000), N, RIGHT);
   let lines, sharp = null;
-  if (!hlr || (hlr.smooth !== false && !hlr.dropSharpIn && !hlr.dropEdges)) {                                 // hlr только с occTol — обычная проекция
-    const { visible, hidden } = R.drawProjection(solid, camera);
-    lines = drawingPolylines(visible);
-    for (const d of [visible, hidden]) { try { d && d.delete(); } catch { /* already freed */ } }
-  } else {
-    const oc = R.getOC(), hl = new oc.HLRBRep_Algo(); hl.Add(solid.wrapped, 0);
-    const pj = new oc.HLRAlgo_Projector(camera.wrapped); hl.Projector(pj); hl.Update(); hl.Hide();
-    const h = new oc.HLRBRep_HLRToShape(hl), get = (sh) => (sh.IsNull() ? [] : R.cast(sh).edges);
-    const conv = (es) => es.map((e) => { oc.BRepLib.BuildCurves3d(e.wrapped); return edgePolyline(e); });
-    sharp = conv(get(h.VCompound()));
-    lines = [...(hlr.smooth === false ? [] : conv(get(h.Rg1LineVCompound()))), ...conv(get(h.OutLineVCompound()))];
-    for (const o of [h, pj, hl]) { try { o.delete(); } catch { /* ok */ } }
-  }
+  try {
+    if (!hlr || (hlr.smooth !== false && !hlr.dropSharpIn && !hlr.dropEdges)) {                               // hlr только с occTol — обычная проекция
+      const { visible, hidden } = R.drawProjection(solid, camera);
+      try { lines = drawingPolylines(visible); } finally { del(visible, hidden); }
+    } else {
+      const oc = R.getOC(), hl = new oc.HLRBRep_Algo(); let pj = null, h = null;
+      try {
+        hl.Add(solid.wrapped, 0);
+        pj = new oc.HLRAlgo_Projector(camera.wrapped); hl.Projector(pj); hl.Update(); hl.Hide();
+        h = new oc.HLRBRep_HLRToShape(hl);
+        // компаунд рёбер -> полилинии; и компаунд, и его рёбра (обёртки replicad) освобождаются сразу
+        const conv = (sh) => {
+          if (sh.IsNull()) { del(sh); return []; }
+          const c = R.cast(sh), es = c.edges;
+          try { return es.map((e) => { oc.BRepLib.BuildCurves3d(e.wrapped); return edgePolyline(e); }); } finally { del(...es, c); }
+        };
+        sharp = conv(h.VCompound());
+        lines = [...(hlr.smooth === false ? [] : conv(h.Rg1LineVCompound())), ...conv(h.OutLineVCompound())];
+      } finally { del(h, pj, hl); }
+    }
+  } finally { del(camera); }
   if (sharp) { lines = [...sharp, ...lines]; }
   let nSharp = sharp ? sharp.length : 0;                                                 // острые рёбра идут первыми в lines
   // reference projection of the true model vertices (mesh vertices of a polyhedron = its vertices)
