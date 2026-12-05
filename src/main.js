@@ -1,6 +1,5 @@
 // UI конфигуратора: выбор артикула (плитки) -> ползунки/поля из описания параметров -> (debounce) -> воркер -> SVG на странице.
 // Скачивание: SVG, PDF, STL, STEP.  Здесь нет ни replicad, ни OpenCascade: всё тяжёлое делает воркер.
-import { svgToPdfBlob } from "./pdf.js";
 import { svgToPngBlob } from "./png.js";
 import { zipStore } from "./zip.js";
 import { galkaLabel } from "./shared/H027-1/angle.js";
@@ -425,7 +424,10 @@ const setButtons = (on) => { for (const id of ["dl-png", "dl-pdf", "dl-stl"]) $(
 function fileBase(def) { const v = $("order-no").value.trim(); return $("show-order").checked && v ? v.replace(/[\/\\:*?"<>|]/g, "_") : def; }
 function save(blob, name) { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 $("dl-png").onclick = async () => { if (!last) return; setStatus("PNG…", "busy"); try { save(await svgToPngBlob(last.svg, last.W, last.H), fileBase(last.name) + ".png"); setStatus("PNG готов"); } catch (e) { setStatus("PNG: " + e.message, "err"); console.error(e); } };
-$("dl-pdf").onclick = async () => { if (!last) return; setStatus("PDF…", "busy"); try { save(await svgToPdfBlob(last.svg, last.W, last.H), fileBase(last.name) + ".pdf"); setStatus("PDF готов"); } catch (e) { setStatus("PDF: " + e.message, "err"); console.error(e); } };
+// jsPDF + svg2pdf (+ html2canvas, DOMPurify) — отдельный чанк, грузится только при первом экспорте в PDF
+let pdfModule = null;
+const loadPdf = () => (pdfModule ||= import("./pdf.js").catch((e) => { pdfModule = null; throw new Error("не загрузился модуль PDF: " + e.message); }));
+$("dl-pdf").onclick = async () => { if (!last) return; setStatus("PDF…", "busy"); try { const r = last, { svgToPdfBlob } = await loadPdf(); save(await svgToPdfBlob(r.svg, r.W, r.H), fileBase(r.name) + ".pdf"); setStatus("PDF готов"); } catch (e) { setStatus("PDF: " + e.message, "err"); console.error(e); } };
 $("dl-stl").onclick = async () => {
   if (!last) return; setStatus("STL…", "busy");
   try {
