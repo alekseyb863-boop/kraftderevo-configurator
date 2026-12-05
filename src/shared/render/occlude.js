@@ -62,3 +62,24 @@ export function visibleIntervals(occ, s, e, ds, de, t0 = 0, t1 = 1, eps = 1) {
   if (cur < t1 - 1e-9) out.push([cur, t1]);
   return out;
 }
+
+/** части полилиний вне экранной области, закрытой треугольниками occ (без учёта глубины: occ целиком ближе к зрителю, чем эти линии) */
+export function clipOutside(lines, occ) {
+  const out = [];
+  for (const pl of lines) {
+    let cur = null;
+    const flush = () => { if (cur && cur.length >= 2) out.push(cur); cur = null; };
+    for (let i = 1; i < pl.length; i++) {
+      const s = pl[i - 1], e = pl[i], at = (t) => [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t];
+      const iv = visibleIntervals(occ, s, e, -1e12, -1e12, 0, 1, 0);
+      if (!iv.length) flush();
+      for (const [ta, tb] of iv) {
+        const A = ta <= 1e-12 ? s : at(ta), B = tb >= 1 - 1e-12 ? e : at(tb);
+        if (cur && ta <= 1e-12) cur.push(B); else { flush(); cur = [A, B]; }
+        if (tb < 1 - 1e-12) flush();
+      }
+    }
+    flush();
+  }
+  return out;
+}

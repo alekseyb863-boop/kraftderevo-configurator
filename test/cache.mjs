@@ -30,5 +30,16 @@ for (const [a, nonGeo, geo] of CASES) {
     assert.equal(r.cached, false); assert.equal(r.svg, e.svg); assert.deepEqual(r.solid, e.solid);
   });
 }
+await t("стол со слэбом: смена высоты ножек берёт проекцию столешницы из кэша, чертёж как без кэша", async () => {
+  const a = "TABLE_H098", A = { species: "Слэб", L: 2400, W: 900 }, B = { ...A, leg_H: 650 };
+  await viaCache(a, A, {});
+  const n0 = cache.slab.size, r = await viaCache(a, B, {}), e = await ref(a, B, {});
+  assert.equal(r.cached, false); assert.equal(cache.slab.size, n0);       // новой записи столешницы нет — попадание
+  const pts = (svg) => (svg.match(/<g id="geometry"[^>]*>([\s\S]*?)<\/g>/) || [])[1].match(/-?\d+(\.\d+)?/g).map(Number);
+  const x = pts(r.svg), y = pts(e.svg);
+  assert.equal(x.length, y.length); assert.ok(x.every((v, i) => Math.abs(v - y[i]) <= 0.011), "геометрия совпадает до 0.01 px");
+  assert.equal(r.svg.replace(/<g id="geometry"[\s\S]*?<\/g>/, ""), e.svg.replace(/<g id="geometry"[\s\S]*?<\/g>/, ""));
+  assert.deepEqual(r.solid, e.solid);
+});
 await t("кэш освобождается", async () => { P.clearCache(cache); assert.equal(cache.geo, null); });
 console.log(`${n} PASS`);

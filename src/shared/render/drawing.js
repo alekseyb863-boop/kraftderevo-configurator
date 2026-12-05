@@ -1,6 +1,6 @@
 // Isometric projection drawing (browser-safe, no fs): replicad HLR projection + dimensions + top-left text block -> SVG string,
 // with the geometric text-overlap check and an automatic layout adjustment (label shifts, dimension offsets, other layout, shrink).
-import { projectSolid } from "./projection.js";
+import { projectSolid, projectSplit } from "./projection.js";
 import { buildDim, pt } from "./dimensions.js";
 import { layoutTextBlock, textSvg, headerLineCount } from "./text.js";
 import { overlapCheck, labelContribution } from "./overlap.js";
@@ -173,7 +173,8 @@ export function paintSvg(paint, P2, N, toPx, { maxEdge = 150, light = [-0.45, -0
 }
 
 /** проекция тела для вида (HLR + сетка/окклюдер): только JS-данные, её можно переиспользовать для того же тела, вида и hlr (см. pipeline) */
-export function projectView(solid, view, hlr = null) {
+export function projectView(solid, view, hlr = null, split = null) {
+  if (split && !view.mirrorY) { const proj = projectSplit(split, view.az, view.el); if (proj) return { proj, mesh: null }; }   // стол со слэбом: по частям (projection.js)
   if (!view.mirrorY) { const proj = projectSolid(solid, view.az, view.el, hlr); return { proj, mesh: proj.mesh }; }
   const bb = solid.boundingBox, midY = (bb.bounds[0][1] + bb.bounds[1][1]) / 2, m = solid.clone().mirror("XZ", [0, midY, 0]);
   try { return { proj: projectSolid(m, view.az, view.el, hlr), mesh: null }; }   // сетка зеркальной копии не годится для проверки исходного тела
@@ -181,8 +182,8 @@ export function projectView(solid, view, hlr = null) {
 }
 
 /** view: готовая проекция из projectView (иначе строится здесь) */
-export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = true, margin = 8, extra = [], marks = [], soft = false, hlr = null, fills = [], textures = {}, paint = null, projected = null }) {
-  const pv = projected || projectView(solid, view, hlr), proj = pv.proj;
+export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = true, margin = 8, extra = [], marks = [], soft = false, hlr = null, fills = [], textures = {}, paint = null, projected = null, split = null }) {
+  const pv = projected || projectView(solid, view, hlr, split), proj = pv.proj;
   const mesh = pv.mesh;                                                     // сетка исходного тела — для проверки тела (pipeline.fullCheck)
   const attempt = (layoutName, k, shrink, search) => {
     const dims = makeDims(k);

@@ -73,7 +73,7 @@ function cachedGeo(cache, S, p) {
   if (cache) { cache.misses++; unref(cache.geo); cache.geo = ng; ng.refs++; }
   return ng;
 }
-export function clearCache(cache) { if (cache) { unref(cache.geo); cache.geo = null; } }
+export function clearCache(cache) { if (cache) { unref(cache.geo); cache.geo = null; if (cache.slab) cache.slab.clear(); } }
 
 /** модель: { S, p, warnings, solid, pieces, error } (освободить через release; при cache тело общее с кэшем и освобождается, когда не нужно никому) */
 export function build(article, raw, cache = null) {
@@ -112,9 +112,16 @@ export async function drawModel(article, raw, opts = {}, cache = null) {
     // проекция зависит только от тела, вида и hlr -> хранится в геометрии и переиспользуется (пересчитываются лишь размеры и раскладка)
     const geo = model.geo, hlr = S.hlr ? S.hlr(p) : null, projKey = JSON.stringify([S.view, hlr]);
     const projected = geo.proj && geo.proj.key === projKey ? geo.proj.val : null;
+    // стол со слэбом (живой край, hlr.dropEdges): столешница и ножки проецируются отдельно, проекция столешницы — из кэша (render/projection.js projectSplit)
+    let split = null;
+    if (!projected && S.splitTop && pieces && pieces.length >= 2 && hlr && hlr.dropEdges) {
+      const { dropEdges, dropSharpIn, ...common } = hlr, st = S.splitTop(p);
+      if (cache && !cache.slab) cache.slab = new Map();
+      split = { top: pieces[0], rest: pieces.slice(1), topKey: st.key, z0: st.z0, hlrTop: { ...common, dropEdges }, hlrRest: { ...common, ...(dropSharpIn ? { dropSharpIn } : {}) }, cache: cache ? cache.slab : null };
+    }
     const d = buildDrawing({ fills, textures, paint: S.paint ? S.paint(p, pieces || [solid]) : null, solid, view: S.view, layout: S.layout,
       makeDims: (k) => [...S.dims(p, k), ...(opts.orderOn && S.orderDims ? S.orderDims(p, k) : [])], textLines,
-      extra: S.extraLines ? S.extraLines(p) : [], marks: S.marks ? S.marks(p) : [], soft: !!S.softOverlap, hlr, projected });
+      extra: S.extraLines ? S.extraLines(p) : [], marks: S.marks ? S.marks(p) : [], soft: !!S.softOverlap, hlr, projected, split });
     if (!projected) geo.proj = { key: projKey, val: d.projected };
     if (d.mesh) geo.mesh = d.mesh;                                          // та же сетка — в полной проверке тела (если тело одно)
     return { model, result: { type: "drawn", article: S.id, svg: d.svg, W: d.W, H: d.H, check: d.check, adjust: d.adjust, params: p, warnings,

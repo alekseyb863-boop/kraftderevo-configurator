@@ -1,6 +1,6 @@
 // HLR projection (replicad drawProjection + ProjectionCamera), hidden lines removed, with self-validation of the 2D frame.
 import * as R from "replicad";
-import { makeOccluder } from "./occlude.js";
+import { makeOccluder, clipOutside } from "./occlude.js";
 import { meshOf, meshOptions, FINE } from "./mesh.js";
 const nrm = (v) => { const n = Math.hypot(...v); return v.map((x) => x / n); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -111,4 +111,45 @@ export function projectSolid(solid, azDeg, elDeg, hlr = null, mesh = null) {
   try { v = verify(m); }
   catch (e) { if (m.opts && m.opts.tolerance <= FINE.tolerance) throw e; m = meshOf(solid, FINE); v = verify(m); }
   return { lines: v.lines, P2, N, checks: v.checks, mesh: m, occ: makeOccluder(m, P2, N, !!(hlr && hlr.occTol)) };
+}
+
+/**
+ * Проекция стола со слэбом по частям: столешница (HLR живого края — самая дорогая часть, 0,1–0,9 с) и ножки проецируются отдельно.
+ * Все ножки ниже низа столешницы (z <= z0), вид сверху (N.z > 0): точка ножки и точка столешницы в одной точке экрана — столешница всегда
+ * ближе к зрителю. Значит, ножки столешницу не закрывают, а линии ножек видны ровно вне экранного контура столешницы (clipOutside по её сетке:
+ * грани живого края плоские, сетка точна). Если условие не выполняется — null (обычная проекция целиком).
+ * Проекция столешницы кэшируется (cache: Map) по её параметрам topKey: правка ножек, в том числе высоты (столешница лишь сдвигается —
+ * в ортогональной проекции это сдвиг линий на P2(0,0,dz)), HLR слэба не повторяет.
+ * split: { top, rest: [тела], topKey, z0, hlrTop, hlrRest, cache }
+ */
+export function projectSplit(split, azDeg, elDeg) {
+  const { top, rest, topKey, z0, hlrTop, hlrRest, cache } = split;
+  // ключ — в системе столешницы (рёбра dropEdges относительно её низа), чтобы смена высоты ножек давала попадание
+  const rel = (q) => [q[0], q[1], q[2] - z0];
+  const key = JSON.stringify([topKey, azDeg, elDeg, { ...hlrTop, dropEdges: (hlrTop.dropEdges || []).map((e) => ({ ...e, a: rel(e.a), b: rel(e.b) })) }]);
+  const view = makeView(azDeg, elDeg), { N, P2 } = view;
+  if (!(N[2] > 0) || rest.some((s) => s.boundingBox.bounds[1][2] > z0 + 0.01)) return null;
+  let tp = cache && cache.get(key);
+  const hit = !!tp;
+  if (!tp) {
+    const pr = projectSolid(top, azDeg, elDeg, hlrTop);
+    tp = { lines: pr.lines, checks: pr.checks, mesh: pr.mesh, z0 };
+    if (cache) { cache.delete(key); cache.set(key, tp); while (cache.size > 2) cache.delete(cache.keys().next().value); }
+  }
+  // кэшированная столешница — на текущую высоту
+  const dz = z0 - tp.z0, [sx, sy] = P2(0, 0, dz);
+  const topLines = dz ? tp.lines.map((pl) => pl.map((q) => [q[0] + sx, q[1] + sy])) : tp.lines;
+  let topV = tp.mesh.vertices;
+  if (dz) { topV = Array.from(topV); for (let i = 2; i < topV.length; i += 3) topV[i] += dz; }
+  const comp = R.makeCompound(rest.map((s) => s.clone()));
+  let rp;
+  try { rp = projectSolid(comp, azDeg, elDeg, hlrRest); } finally { try { comp.delete(); } catch { /* ok */ } }
+  const occTop = makeOccluder({ vertices: topV, triangles: tp.mesh.triangles }, P2, N, true);
+  const lines = [...topLines, ...clipOutside(rp.lines, occTop)];
+  // общая сетка (окклюдер размерных линий)
+  const nv = topV.length / 3, V = Array.from(topV).concat(Array.from(rp.mesh.vertices)), T = Array.from(tp.mesh.triangles);
+  for (let i = 0; i < rp.mesh.triangles.length; i++) T.push(rp.mesh.triangles[i] + nv);
+  const mesh = { vertices: V, triangles: T, opts: rp.mesh.opts };
+  const checks = { top: tp.checks, rest: rp.checks, topCached: hit, lineCount: lines.length };
+  return { lines, P2, N, checks, mesh, occ: makeOccluder(mesh, P2, N, !!((hlrRest && hlrRest.occTol) || (hlrTop && hlrTop.occTol))) };
 }
