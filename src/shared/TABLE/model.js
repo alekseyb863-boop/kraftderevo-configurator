@@ -166,7 +166,7 @@ function makeTable({ leg: LS, kind, w, l, arm, same }) {
           .replace(/^Профиль ножек:\s*/, "Профиль: ")
           .replace(/^Профиль подстолья:\s*/, "Профиль: ")
           .replace(/^Профиль\s+(?=\d)/, "Профиль: "));
-      const col2 = ["Ножки:", legName, ...prof, `Цвет: ${p.legColor}`];
+      const col2 = ["Ножки", legName, ...prof, `Цвет: ${p.legColor}`];
       const col3 = [`Высота ножек: ${p.legH} мм`, `Толщина столешницы: ${p.T} мм`, `Общая высота стола: ${p.legH + p.T} мм`];
       return { title: "Стол", columns: [col1, col2, col3] };
     },

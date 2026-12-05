@@ -3,8 +3,6 @@ import { layoutBox, textPathD, textWidth } from "./fonts.js";
 import { pt } from "./dimensions.js";
 
 const isBlock = (t) => t && !Array.isArray(t) && typeof t === "object" && (t.columns || t.title != null);
-const COL_HEADERS = /^(Столешница|Ножки:)$/;
-
 /** plain lines for copy/export: title, then each column, blank line between columns */
 export function flattenTextLines(block) {
   if (!isBlock(block)) return block || [];
@@ -60,9 +58,8 @@ function measureBlock(block, style, pageW) {
   const { colW, xs } = colMetrics(style, pageW);
   const cols = (block.columns || []).map((col, ci) => {
     const out = [];
-    for (const [i, t] of col.entries()) {
-      const bold = i === 0 && COL_HEADERS.test(t);
-      for (const w of wrapText(t, colW, body, bold)) out.push({ t: w, bold });
+    for (const t of col) {
+      for (const w of wrapText(t, colW, body, false)) out.push({ t: w, bold: false });
     }
     return out;
   });
