@@ -36,6 +36,15 @@ function showProgress(m) {
   if (m.compiling) { bar.removeAttribute("value"); setStatus(m.text, "busy"); return; }
   if (m.total) { const pc = Math.min(99, Math.floor((m.loaded / m.total) * 100)); bar.value = pc; setStatus(`${m.text} ${pc}% (${mb(m.loaded)} МБ)`, "busy"); } else setStatus(m.text, "busy");
 }
+/** зарегистрировать SW (только в сборке) и коротко подождать готовности, чтобы первая загрузка WASM уже шла через кэш SW */
+async function prepareServiceWorker() {
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  try {
+    const root = new URL(import.meta.env.BASE_URL, location.href);
+    await navigator.serviceWorker.register(new URL("sw.js", root).href, { scope: root.href });
+    await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 2500))]);
+  } catch { /* приватный режим, http, отказ — работаем без кэша */ }
+}
 let worker;
 try { worker = new Worker(new URL("./worker/cad.worker.js", import.meta.url), { type: "module" }); }
 catch (e) { showError("не удалось создать фоновый поток (Web Worker): " + e.message + ". Нужен современный браузер (Chrome 80+/Safari 15+)."); }
@@ -50,7 +59,8 @@ if (worker) {
   };
   worker.onerror = (e) => showError("воркер: " + (e.message || "скрипт воркера не загрузился или упал") + (e.filename ? ` (${e.filename}:${e.lineno})` : "") + (e.message ? "" : ". Возможные причины: блокировка скриптов, нехватка памяти, устаревший браузер."));
   worker.onmessageerror = () => showError("воркер: ошибка передачи данных");
-  worker.postMessage({ type: "init", base: new URL(BASE, location.href).href });
+  // init (скачивание WASM) — после готовности SW, чтобы ядро попало в Cache Storage уже с первого визита
+  prepareServiceWorker().finally(() => { if (worker) worker.postMessage({ type: "init", base: new URL(BASE, location.href).href }); });
   // если за минуту CAD-ядро не готово: не пугаем ошибкой (мобильный интернет может быть медленным), но показываем диагностику
   watchdog = setTimeout(() => { if (!ready) { const d = $("diag"); d.hidden = false; $("diag-text").textContent = "Загрузка идёт дольше обычного (> 60 с).\n" + diagText(); } }, 60000);
 }
