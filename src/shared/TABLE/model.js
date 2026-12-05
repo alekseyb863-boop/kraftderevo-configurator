@@ -45,8 +45,9 @@ const LEGS = [
   { leg: H098, kind: "base", w: "D", l: "L" },
   { leg: YOZH, kind: "base", w: "D", l: "W" },
 ];
-/** «Живой край» у слэба: умолчание отступов ножек от краёв — 50 мм (не запрет: вручную можно меньше; ручное значение интерфейс не трогает) */
-const LIVE_AUTO = { when: { species: "Слэб" }, any: ["edgeL", "edgeB", "edgeF", "edgeR"], value: 50 };
+/** «Живой край» у слэба: умолчание отступов ножек от краёв — 75 мм (не запрет: вручную можно меньше; ручное значение интерфейс не трогает) */
+const LIVE_AUTO = { when: { species: "Слэб" }, any: ["edgeL", "edgeB", "edgeF", "edgeR"], value: 75 };
+const SLAB_AUTO = (value) => ({ when: { species: "Слэб" }, value });   // умолчания вкладки «Столы» при материале «Слэб» (ручные значения applyAuto не трогает)
 const PFX = "leg_", LEG_H_DEF = 710;
 const rot = (s, a) => { if (!a) return s; const r = s.rotate(a, [0, 0, 0], [0, 0, 1]); free(s); return r; };
 const mov = (s, v) => { const r = s.translate(v); free(s); return r; };
@@ -69,14 +70,15 @@ function normalizeDerived(LS, lr, keys) {
 function makeTable({ leg: LS, kind, w, l, arm, same }) {
   const own = LS.controls.filter((c) => c.key !== w && c.key !== l && c.key !== "color");
   // высота ножек на вкладке «Столы» по умолчанию 710 мм (у артикулов на этой вкладке; на вкладке «Ножки» — свои значения)
-  const legCtls = own.map((c) => ({ ...c, key: PFX + c.key, group: "legs", ...(c.key === "H" ? { def: LEG_H_DEF } : {}), ...(c.depends ? { depends: PFX + c.depends } : {}) }));
+  const legCtls = own.map((c) => ({ ...c, key: PFX + c.key, group: "legs", ...(c.key === "H" ? { def: LEG_H_DEF } : {}), ...(c.depends ? { depends: PFX + c.depends } : {}), ...(c.key === "WB" && LS.id === "KLASSIKA" ? { auto: SLAB_AUTO(500) } : {}) }));
   const tableCtls = [
     { ...range("offW", "Отступ по ширине от края столешницы", 0, 500, 1, 0), group: "legs", auto: LIVE_AUTO },
     { ...range("offL", "Отступ по длине от края столешницы", 0, 1000, 1, 0), group: "legs", auto: LIVE_AUTO },
-    { type: "select", key: "legColor", label: "Цвет", def: "Черный", unit: "", group: "legs", options: LEG_COLORS.map((c) => ({ value: c.id, label: c.id })) },
-    { type: "check", key: "paint", label: "Окрашивание", def: false, group: "legs" },
+    { type: "select", key: "legColor", label: "Цвет", def: "Черный", unit: "", group: "legs", options: LEG_COLORS.map((c) => ({ value: c.id, label: c.id })), auto: SLAB_AUTO("Белый") },
+    { type: "check", key: "paint", label: "Окрашивание", def: false, group: "legs", auto: SLAB_AUTO(true) },
   ];
-  const topCtls = TOP_CONTROLS.map((c) => ({ ...c, group: "top", ...(c.key === "L" ? { max: 5000 } : {}) }));   // во вкладке «Столы» длина до 5000
+  // во вкладке «Столы» длина до 5000; у слэба: 1200×800, «Текстура» включена
+  const topCtls = TOP_CONTROLS.map((c) => ({ ...c, group: "top", ...(c.key === "L" ? { max: 5000, auto: SLAB_AUTO(1200) } : {}), ...(c.key === "W" ? { auto: SLAB_AUTO(800) } : {}), ...(c.key === "texture" ? { auto: SLAB_AUTO(true) } : {}) }));
   const controls = [...topCtls, ...legCtls.filter((c) => !c.extra), ...tableCtls, ...legCtls.filter((c) => c.extra)];
   const legName = LS.name;
   const S = {

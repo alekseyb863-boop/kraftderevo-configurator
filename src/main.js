@@ -186,13 +186,13 @@ function controlRow(c) {
     row.className = "row check";
     row.innerHTML = `<span>${c.label}</span><input type="checkbox" aria-label="${c.label}">`;
     const box = row.querySelector("input"); box.checked = !!values[c.key];
-    box.onchange = () => { values[c.key] = box.checked; applyAuto(); applyDepends(); syncAll = true; request(0); };
+    box.onchange = () => { values[c.key] = box.checked; if (c.auto) manual.add(c.key); applyAuto(); applyDepends(); syncAll = true; request(0); };
   } else if (c.type === "select") {
     row.className = "row sel";
     const unit = c.unit ?? "мм";
     row.innerHTML = `<span>${c.label}</span><select aria-label="${c.label}">${c.options.map((o) => `<option value="${o.value}">${o.label}${unit ? " " + unit : ""}</option>`).join("")}</select>`;
     const s = row.querySelector("select"); s.value = values[c.key];
-    s.onchange = () => { values[c.key] = s.value; refreshThumbs(); applyAuto(); applyDepends(); if (c.key === "species") maybeSwitchTableBase(); syncAll = true; request(0); };
+    s.onchange = () => { values[c.key] = s.value; if (c.auto) manual.add(c.key); refreshThumbs(); applyAuto(); applyDepends(); if (c.key === "species") maybeSwitchTableBase(); syncAll = true; request(0); };
   } else if (c.type === "swatch") {
     // выбор тона: сетка миниатюр текстур выбранного материала
     row.className = "row swatch";
@@ -223,7 +223,7 @@ function controlRow(c) {
   }
   return row;
 }
-/** умолчания, зависящие от других полей (c.auto): отступы ножек 50 мм при живом крае слэба, иначе c.def; ручные значения не трогаются */
+/** умолчания, зависящие от других полей (c.auto): у слэба на «Столах» — размеры, отступы 75 мм, текстура, цвет «Белый», окрашивание, ширина низа Классики 500; иначе c.def; ручные значения не трогаются */
 function applyAuto() {
   for (const c of cur.controls) {
     if (!c.auto || manual.has(c.key)) continue;
@@ -232,7 +232,11 @@ function applyAuto() {
     if (values[c.key] === v) continue;
     values[c.key] = v;
     const row = $("controls").querySelector(`[data-key="${c.key}"]`);
-    if (row) for (const el of row.querySelectorAll("input")) el.value = v;
+    if (!row) continue;
+    for (const el of row.querySelectorAll("input, select")) {
+      if (el.type === "checkbox") el.checked = !!v;
+      else el.value = v;
+    }
   }
 }
 /** смена материала на «Слэб»: переключить ножки на Классику, если пользователь сам их ещё не выбирал */
