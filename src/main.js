@@ -44,26 +44,54 @@ async function prepareServiceWorker() {
     await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 2500))]);
   } catch { /* приватный режим, http, отказ — работаем без кэша */ }
 }
-let worker;
-try { worker = new Worker(new URL("./worker/cad.worker.js", import.meta.url), { type: "module" }); }
-catch (e) { showError("не удалось создать фоновый поток (Web Worker): " + e.message + ". Нужен современный браузер (Chrome 80+/Safari 15+)."); }
-if (worker) {
-  worker.onmessage = ({ data }) => {
-    if (data.type === "meta") { articles = data.articles; byId = Object.fromEntries(articles.map((a) => [a.id, a])); buildTiles(); const h = decodeURIComponent(location.hash.slice(1)); if (h === "tables") setTab("tables"); else if (h in byId) { tabArticle[byId[h].tab] = h; if (byId[h].tab === "tables") tableBaseManual = true; setTab(byId[h].tab); } else setTab("legs"); return; }
+// Воркер можно перезапустить: после фатального сбоя WASM (нехватка памяти, abort, memory access out of bounds — состояние ядра испорчено)
+// или необработанной ошибки в уже готовом воркере старый поток завершается, ожидающие запросы отклоняются, новый поток грузит ядро
+// (WASM — из кэша SW/кода) и перерисовывает текущий чертёж. Больше MAX_RESTARTS перезапусков за RESTART_WINDOW_MS — показать ошибку.
+let worker = null, metaSeen = false, swReady = null, restarts = [];
+const MAX_RESTARTS = 3, RESTART_WINDOW_MS = 5 * 60000;
+function startWorker() {
+  let w;
+  try { w = new Worker(new URL("./worker/cad.worker.js", import.meta.url), { type: "module" }); }
+  catch (e) { showError("не удалось создать фоновый поток (Web Worker): " + e.message + ". Нужен современный браузер (Chrome 80+/Safari 15+)."); return; }
+  worker = w;
+  w.onmessage = ({ data }) => {
+    if (w !== worker) return;                                              // сообщение от уже остановленного потока
+    if (data.type === "meta") { if (metaSeen) return; metaSeen = true; articles = data.articles; byId = Object.fromEntries(articles.map((a) => [a.id, a])); buildTiles(); const h = decodeURIComponent(location.hash.slice(1)); if (h === "tables") setTab("tables"); else if (h in byId) { tabArticle[byId[h].tab] = h; if (byId[h].tab === "tables") tableBaseManual = true; setTab(byId[h].tab); } else setTab("legs"); return; }
     if (data.type === "stage") return showProgress(data);
     if (data.type === "initerror") return showError(data.message + (data.stack ? "\n" + data.stack : ""));
     if (data.type === "ready") { window.__wasm = data.wasm; console.info("[wasm]", data.wasm); ready = true; clearTimeout(watchdog); $("progress").hidden = true; $("diag").hidden = true; setStatus("готово"); request(0); return; }
     if (data.type === "checked") return onChecked(data);
-    const p = pending.get(data.id); if (!p) return; pending.delete(data.id);
-    data.type === "error" ? p.reject(new Error(data.message)) : p.resolve(data);
+    const p = pending.get(data.id); if (p) pending.delete(data.id);
+    if (p) data.type === "error" ? p.reject(new Error(data.message)) : p.resolve(data);
+    if (data.type === "error" && data.fatal) restartWorker(data.message);
   };
-  worker.onerror = (e) => showError("воркер: " + (e.message || "скрипт воркера не загрузился или упал") + (e.filename ? ` (${e.filename}:${e.lineno})` : "") + (e.message ? "" : ". Возможные причины: блокировка скриптов, нехватка памяти, устаревший браузер."));
-  worker.onmessageerror = () => showError("воркер: ошибка передачи данных");
+  w.onerror = (e) => {
+    if (w !== worker) return;
+    const msg = (e.message || "скрипт воркера не загрузился или упал") + (e.filename ? ` (${e.filename}:${e.lineno})` : "");
+    if (ready) { e.preventDefault?.(); restartWorker(msg); return; }      // ядро уже работало — перезапуск, а не тупик
+    showError("воркер: " + msg + (e.message ? "" : ". Возможные причины: блокировка скриптов, нехватка памяти, устаревший браузер."));
+  };
+  w.onmessageerror = () => { if (w === worker) showError("воркер: ошибка передачи данных"); };
   // init (скачивание WASM) — после готовности SW, чтобы ядро попало в Cache Storage уже с первого визита
-  prepareServiceWorker().finally(() => { if (worker) worker.postMessage({ type: "init", base: new URL(BASE, location.href).href }); });
+  (swReady ||= prepareServiceWorker()).finally(() => { if (worker === w) w.postMessage({ type: "init", base: new URL(BASE, location.href).href }); });
   // если за минуту CAD-ядро не готово: не пугаем ошибкой (мобильный интернет может быть медленным), но показываем диагностику
+  clearTimeout(watchdog);
   watchdog = setTimeout(() => { if (!ready) { const d = $("diag"); d.hidden = false; $("diag-text").textContent = "Загрузка идёт дольше обычного (> 60 с).\n" + diagText(); } }, 60000);
 }
+function restartWorker(reason) {
+  const now = Date.now(); restarts = restarts.filter((t) => now - t < RESTART_WINDOW_MS);
+  console.warn("[воркер] сбой, перезапуск:", reason);
+  const old = worker; worker = null; ready = false;
+  try { old && old.terminate(); } catch { /* уже остановлен */ }
+  const err = new Error("CAD-ядро перезапускается после сбоя (" + reason + ")");
+  for (const [, p] of pending) p.reject(err);
+  pending.clear();
+  if (restarts.length >= MAX_RESTARTS) { showError(`CAD-ядро падает повторно (${restarts.length + 1} раз за 5 минут): ${reason}. Обновите страницу; если повторяется — уменьшите размеры или закройте другие вкладки.`); return; }
+  restarts.push(now); window.__restarts = (window.__restarts || 0) + 1;
+  setStatus("Сбой CAD-ядра — перезапускаю…", "busy");
+  startWorker();
+}
+startWorker();
 addEventListener("error", (e) => { if (!ready && e.message) showError(e.message); });
 addEventListener("unhandledrejection", (e) => { if (!ready) showError(String(e.reason && e.reason.message || e.reason)); });
 $("diag-copy").onclick = async () => { try { await navigator.clipboard.writeText($("diag-text").textContent); $("diag-copy").textContent = "Скопировано"; } catch { const r = document.createRange(); r.selectNodeContents($("diag-text")); getSelection().removeAllRanges(); getSelection().addRange(r); } };
@@ -445,4 +473,4 @@ $("dl-stl").onclick = async () => {
   } catch (e) { setStatus("STL: " + e.message, "err"); }
 };
 setButtons(false);
-window.__configurator = { get last() { return last; }, get values() { return values; } };   // для автотестов
+window.__configurator = { get last() { return last; }, get values() { return values; }, crash: (mode) => call({ type: "__crash", mode }) };   // для автотестов (crash: проверка перезапуска воркера)

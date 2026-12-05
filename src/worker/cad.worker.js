@@ -122,6 +122,7 @@ async function texUri(id) {
 
 // Полная проверка тела (BRepCheck, сетка, объём, попарные пересечения) не задерживает чертёж: она запускается, когда новых запросов
 // не было CHECK_IDLE_MS, и приходит отдельным сообщением {id, type:"checked", solid, bbox}. Новый запрос отменяет отложенную проверку.
+const FATAL = /out of memory|memory access out of bounds|Aborted\(|abort\(|unreachable|Cannot enlarge memory|Array buffer allocation failed|RuntimeError|could not allocate memory/i;
 const CHECK_IDLE_MS = 400;
 // кэш геометрии (одна последняя модель + её проекция и результат полной проверки): «№ заказа», галочки, цвет/тон не пересобирают тело
 const cache = geoCache();
@@ -138,7 +139,11 @@ function scheduleCheck(id, model) {
     if (pendingCheck !== job) return;
     pendingCheck = null;
     try { const r = fullCheck(model); self.postMessage({ id, type: "checked", ...r }); }
-    catch (e) { self.postMessage({ id, type: "checked", solid: { solids: 0, valid: false, watertight: false, bboxOK: false, ok: false, full: true }, error: String((e && e.message) || e) }); }
+    catch (e) {
+      const message = String((e && e.message) || e);
+      self.postMessage({ id, type: "checked", solid: { solids: 0, valid: false, watertight: false, bboxOK: false, ok: false, full: true }, error: message });
+      if (FATAL.test(message) || e instanceof WebAssembly.RuntimeError) self.postMessage({ id: null, type: "error", message, fatal: true });
+    }
     finally { release(model); }
   }, CHECK_IDLE_MS);
   pendingCheck = job;
@@ -149,6 +154,10 @@ self.onmessage = async ({ data }) => {
   if (type === "init") return resolveBase(data.base);
   try {
     await ready;
+    if (type === "__crash") {                             // только для автотеста перезапуска: имитация сбоя ядра
+      if (data.mode === "uncaught") { setTimeout(() => { throw new Error("тестовый необработанный сбой воркера"); }); return; }
+      throw new Error("RuntimeError: memory access out of bounds (тестовый сбой)");
+    }
     if (type === "draw") {
       cancelCheck();
       const opts = { showLen: data.showLen, showRodLen: data.showRodLen, showSway: data.showSway, order: data.order, orderOn: data.orderOn, texUri };
@@ -172,6 +181,8 @@ self.onmessage = async ({ data }) => {
       } finally { free(solid); free(pieces); }
     }
   } catch (e) {
-    self.postMessage({ id, type: "error", message: String((e && e.message) || e) });
+    const message = String((e && e.message) || e);
+    // после такой ошибки состояние WASM испорчено: главный поток перезапустит воркер (main.js restartWorker)
+    self.postMessage({ id, type: "error", message, fatal: FATAL.test(message) || e instanceof WebAssembly.RuntimeError });
   }
 };
