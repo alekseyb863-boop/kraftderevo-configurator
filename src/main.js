@@ -2,6 +2,7 @@
 // Скачивание: SVG, PDF, STL, STEP.  Здесь нет ни replicad, ни OpenCascade: всё тяжёлое делает воркер.
 import { svgToPdfBlob } from "./pdf.js";
 import { svgToPngBlob } from "./png.js";
+import { zipStore } from "./zip.js";
 import { galkaLabel } from "./shared/H027-1/angle.js";
 
 const $ = (id) => document.getElementById(id);
@@ -403,8 +404,19 @@ $("dl-png").onclick = async () => { if (!last) return; setStatus("PNG…", "busy
 $("dl-pdf").onclick = async () => { if (!last) return; setStatus("PDF…", "busy"); try { save(await svgToPdfBlob(last.svg, last.W, last.H), fileBase(last.name) + ".pdf"); setStatus("PDF готов"); } catch (e) { setStatus("PDF: " + e.message, "err"); console.error(e); } };
 $("dl-stl").onclick = async () => {
   if (!last) return; setStatus("STL…", "busy");
-  try { const r = await call({ type: "export", format: "stl", article: last.article, params: last.params }); save(new Blob([r.buffer], { type: "model/stl" }), fileBase(r.name.replace(/\.stl$/, "")) + ".stl"); setStatus("STL готов"); }
-  catch (e) { setStatus("STL: " + e.message, "err"); }
+  try {
+    const r = await call({ type: "export", format: "stl", article: last.article, params: last.params });
+    const stem = fileBase((r.name || "").replace(/\.stl$/i, ""));
+    if (r.files && r.files.length) {
+      // стол: два STL в одном ZIP — один клик надёжно срабатывает в Chrome, в том числе на Android
+      const entries = r.files.map((f) => ({ name: f.name.replace(r.name, stem), data: f.buffer }));
+      save(new Blob([zipStore(entries)], { type: "application/zip" }), stem + ".zip");
+      setStatus("STL готов");
+    } else {
+      save(new Blob([r.buffer], { type: "model/stl" }), stem + ".stl");
+      setStatus("STL готов");
+    }
+  } catch (e) { setStatus("STL: " + e.message, "err"); }
 };
 setButtons(false);
 window.__configurator = { get last() { return last; }, get values() { return values; } };   // для автотестов

@@ -1,12 +1,13 @@
 // Web Worker: OpenCascade (WASM) + replicad + отрисовка чертежа. UI-поток остаётся свободным.
 // main -> {type:"init", base}                       => worker -> {type:"meta", articles} (сразу) и {type:"ready"} (после загрузки WASM)
 // main -> {id, type:"draw", article, params, showLen} (showLen: строка «Метраж профиля» в текстовом блоке; showRodLen: «Метраж прутка» (у артикулов с rodLengthLines); showSway: «Раскачка…» (у подстолий с sway(), см. lib/sway.js); order: номер заказа — крупный заголовок, "" — нет; orderOn: галочка «№ заказа» включена — у артикулов с orderDims() на чертёж добавляются их размеры, напр. углы и длина наклона у 1187)       => {id, type:"drawn", svg, W, H, check, warnings, params, bbox, solid, adjust, ms}
-// main -> {id, type:"export", format, article, params} => {id, type:"file", buffer, name}   (format: "stl")
+// main -> {id, type:"export", format, article, params} => {id, type:"file", buffer, name} (одно тело) или {id, type:"files", name, files:[{name,buffer}]} (стол: столешница + подстолье)
 import { setOC } from "replicad";
 import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
 import { BY_ID, meta } from "../shared/registry.js";
 import { fuseAll, checkSolid, assemble, checkAssembly, free } from "../shared/lib/model.js";
+import { tableStlFiles } from "../shared/lib/tableExport.js";
 import { buildDrawing } from "../shared/render/drawing.js";
 import { setFonts } from "../shared/render/fonts.js";
 import { lengthLine } from "../shared/lib/length.js";
@@ -118,9 +119,16 @@ self.onmessage = async ({ data }) => {
       const { S, p, solid, pieces, error } = build(data.article, data.params);
       if (error) throw new Error(error);
       try {
-        const blob = solid.blobSTL({ tolerance: 0.05, angularTolerance: 0.1, binary: true });
-        const buffer = await blob.arrayBuffer();
-        self.postMessage({ id, type: "file", buffer, name: `${sizeName(S, p)}.${data.format}` }, [buffer]);
+        const baseName = sizeName(S, p);
+        if (S.tab === "tables" && pieces && pieces.length >= 2) {
+          const { files } = await tableStlFiles(pieces, p, baseName);
+          const transfer = files.map((f) => f.buffer);
+          self.postMessage({ id, type: "files", name: baseName, files }, transfer);
+        } else {
+          const blob = solid.blobSTL({ tolerance: 0.05, angularTolerance: 0.1, binary: true });
+          const buffer = await blob.arrayBuffer();
+          self.postMessage({ id, type: "file", buffer, name: `${baseName}.${data.format}` }, [buffer]);
+        }
       } finally { free(solid); free(pieces); }
     }
   } catch (e) {
