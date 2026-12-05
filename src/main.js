@@ -192,7 +192,7 @@ function controlRow(c) {
     const unit = c.unit ?? "мм";
     row.innerHTML = `<span>${c.label}</span><select aria-label="${c.label}">${c.options.map((o) => `<option value="${o.value}">${o.label}${unit ? " " + unit : ""}</option>`).join("")}</select>`;
     const s = row.querySelector("select"); s.value = values[c.key];
-    s.onchange = () => { values[c.key] = s.value; if (c.auto) manual.add(c.key); refreshThumbs(); applyAuto(); applyDepends(); if (c.key === "species") maybeSwitchTableBase(); syncAll = true; request(0); };
+    s.onchange = () => { values[c.key] = s.value; if (c.auto) manual.add(c.key); refreshThumbs(); applyAuto(); applyDepends(); refreshSelects(); if (c.key === "species") maybeSwitchTableBase(); syncAll = true; request(0); };
   } else if (c.type === "swatch") {
     // выбор тона: сетка миниатюр текстур выбранного материала
     row.className = "row swatch";
@@ -269,6 +269,27 @@ function applyDepends() {
     if (row.__showIf) row.hidden = !Object.entries(row.__showIf).every(([k, v]) => values[k] === v);
   }
 }
+/** видимость пунктов <select> с c.groupBy: пункт без group — для всех материалов; иначе только своя группа. Недоступное значение -> groupDef/def */
+function optionInGroup(o, g) {
+  if (Array.isArray(o.groups)) return o.groups.includes(g);
+  if (o.group) return o.group === g;
+  return true;
+}
+function refreshSelects() {
+  if (!cur) return;
+  for (const c of cur.controls) {
+    if (c.type !== "select" || !c.groupBy) continue;
+    const row = $("controls").querySelector(`[data-key="${c.key}"]`);
+    if (!row) continue;
+    const g = (c.groupOf || {})[values[c.groupBy]] || "wood";
+    const unit = c.unit ?? "мм";
+    const allowed = c.options.filter((o) => optionInGroup(o, g));
+    if (!allowed.some((o) => o.value === String(values[c.key]))) values[c.key] = (c.groupDef && c.groupDef[g]) || c.def;
+    const sel = row.querySelector("select");
+    sel.innerHTML = allowed.map((o) => `<option value="${o.value}">${o.label}${unit ? " " + unit : ""}</option>`).join("");
+    sel.value = values[c.key];
+  }
+}
 // «Столы»: два раскрывающихся блока — «Столешница» и «Ножки»; открыт всегда ровно один (открытие одного закрывает другой)
 function buildTableControls(box) {
   const mk = (key, title) => {
@@ -300,7 +321,7 @@ function buildTableControls(box) {
 }
 function buildControls() {
   const box = $("controls"); box.innerHTML = "";
-  if (cur.tab === "tables") { buildTableControls(box); groupBoxes(box); applyDepends(); return; }
+  if (cur.tab === "tables") { buildTableControls(box); groupBoxes(box); applyDepends(); refreshSelects(); return; }
   const main = cur.controls.filter((c) => !c.extra), extra = cur.controls.filter((c) => c.extra);
   for (const c of main) box.append(controlRow(c));
   if (extra.length) {
@@ -309,7 +330,7 @@ function buildControls() {
     for (const c of extra) det.append(controlRow(c));
     box.append(det);
   }
-  groupBoxes(box); applyDepends(); refreshLiveNotes();
+  groupBoxes(box); applyDepends(); refreshSelects(); refreshLiveNotes();
 }
 /** показать в полях значения, которые вернул воркер после проверки (ограничения диапазонов, согласование параметров) */
 function syncControls(p, force) {

@@ -42,12 +42,21 @@ export function fixTone(p) {
   if (!TONE_GROUPS[g].some((t) => t.id === p.tone)) p.tone = TONE_DEF[g];
   return p;
 }
+export const T_WOOD = ["20", "40"], T_SLAB = ["20", "30", "40", "50", "60"];
+export const allowedT = (species) => (species === SLAB ? T_SLAB : T_WOOD);
+/** толщина недоступна для выбранного материала (30/50/60 — только слэб) -> 40 */
+export function fixT(p) {
+  if (!allowedT(p.species).includes(String(p.T))) p.T = 40;
+  return p;
+}
 
 const opts = (list) => list.map((v) => ({ value: v, label: v }));
 export const TOP_CONTROLS = [
   range("L", "Длина", 300, 3000, 1, 1200),
   range("W", "Ширина", 200, 1200, 1, 600),
-  { type: "select", key: "T", label: "Толщина", def: "40", options: [{ value: "20", label: "20" }, { value: "40", label: "40" }] },
+  { type: "select", key: "T", label: "Толщина", def: "40",
+    groupBy: "species", groupOf: GROUP_OF, groupDef: { wood: "40", slab: "40" },   // у слэба 20/30/40/50/60, у остальных 20/40; недоступная толщина -> 40
+    options: ["20", "30", "40", "50", "60"].map((v) => ({ value: v, label: v, ...(v === "20" || v === "40" ? {} : { group: "slab" }) })) },
   { type: "select", key: "species", label: "Материал", def: "Дуб", unit: "", options: opts(SPECIES) },
   { type: "swatch", key: "tone", label: "Тон", def: TONES[0].id, thumbBy: "species", thumbDir: SPECIES_DIR,   // миниатюры меняются вместе с породой: {dir} -> папка выбранной породы
     groupBy: "species", groupOf: GROUP_OF, groupDef: TONE_DEF,   // видимые тона зависят от материала (камень — 2 тона, слэб — 1)
@@ -123,8 +132,8 @@ export const topLines = (p) => [`Материал: ${p.species}`, ...(p.species 
 
 export const spec = {
   id: "STOL", tab: "tops", type: "Столешница", category: "Столешницы", name: "Столешница", cardLabel: "Столешница",
-  about: "Столешница: длина, ширина, толщина 20 или 40 мм, материал (порода дерева, камень или слэб), тон (текстура) и покрытие", controls,
-  normalize(raw) { const r = baseNormalize(controls, raw); r.p.T = Number(r.p.T); fixTone(r.p); return r; },
+  about: "Столешница: длина, ширина, толщина 20 или 40 мм (у слэба 20, 30, 40, 50, 60 мм), материал (порода дерева, камень или слэб), тон (текстура) и покрытие", controls,
+  normalize(raw) { const r = baseNormalize(controls, raw); r.p.T = Number(r.p.T); fixTone(r.p); fixT(r.p); return r; },
   parts: (p) => [topSolid(p)],
   hlr: (p) => topHlr(p),
   expectBBox: (p) => [p.L, p.W, p.T],
