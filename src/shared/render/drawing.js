@@ -3,7 +3,7 @@
 import { projectSolid } from "./projection.js";
 import { buildDim, pt } from "./dimensions.js";
 import { layoutTextBlock, textSvg, headerLineCount } from "./text.js";
-import { overlapCheck } from "./overlap.js";
+import { overlapCheck, labelContribution } from "./overlap.js";
 import { buildLeader, leaderPts } from "./leaders.js";
 import { buildArc, arcPts } from "./arcs.js";
 export { dim, dimAB } from "./dimhelpers.js";
@@ -186,7 +186,19 @@ export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = 
     const geom = proj.lines.map((pl) => pl.map(toPx)), extraPx = extra.map(([a, b]) => [toPx(proj.P2(...a)), toPx(proj.P2(...b))]), marksPx = marks.map((pl) => pl.map((q) => toPx(proj.P2(...q)))), geomAll = [...geom, ...extraPx, ...marksPx];
     const header = layoutTextBlock(textLines, style, W);
     const shifts = dims.map((d) => d.shift || 0);
-    const build = () => dims.map((d, i) => d.leader ? buildLeader(d, { P2: proj.P2, toPx, style, occ: proj.occ }) : d.arc ? buildArc(d, { P2: proj.P2, toPx, style }) : buildDim({ ...d, shift: shifts[i] }, { P2: proj.P2, toPx, scale: L.scale, style, occ: proj.occ }));
+    // построенный размер зависит только от своего сдвига (остальное в попытке неизменно) -> кэш по (i, shift): поиск не перестраивает
+    // выносные/размерные линии (visibleIntervals по треугольникам модели) и подписи для уже встречавшихся сдвигов
+    const memo = dims.map(() => new Map());
+    const buildOne = (d, i) => {
+      const key = d.leader || d.arc ? 0 : shifts[i], m = memo[i];
+      let b = m.get(key);
+      if (!b) {
+        b = d.leader ? buildLeader(d, { P2: proj.P2, toPx, style, occ: proj.occ }) : d.arc ? buildArc(d, { P2: proj.P2, toPx, style }) : buildDim({ ...d, shift: shifts[i] }, { P2: proj.P2, toPx, scale: L.scale, style, occ: proj.occ });
+        m.set(key, b);
+      }
+      return b;
+    };
+    const build = () => dims.map(buildOne);
     const run = () => { const built = build(); return { built, check: overlapCheck({ geom: geomAll, dims: built, header, W, H, margin }) }; };
     let cur = run();
     // part of the score that moving the labels can never change (header vs geometry / dimension lines / header, header outside the page)
@@ -201,11 +213,14 @@ export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = 
           const base = d.shift || 0, a = toPx(proj.P2(...d.a)), b = toPx(proj.P2(...d.b)), Ln = Math.hypot(b[0] - a[0], b[1] - a[1]);
           const range = Ln / 2 + 120, cands = [shifts[i]];
           for (let s = 0; s <= range * 2; s += 12) { cands.push(base + s, base - s); }
+          // инкрементально: меняется только подпись i -> score(s) = (score − вклад текущей подписи i) + вклад подписи i со сдвигом s
           let best = score(cur.check), bestS = shifts[i];
+          const rest = best - labelContribution(i, cur.built, header, geomAll, W, H, margin);
           for (const s of cands) {
             if (s === shifts[i]) continue;
-            const old = shifts[i]; shifts[i] = s; const r = run(), sc = score(r.check); shifts[i] = old;
-            if (sc < best) { best = sc; bestS = s; cur = r; if (sc === 0) break; }
+            const old = shifts[i]; shifts[i] = s; const built = build(); shifts[i] = old;
+            const sc = rest + labelContribution(i, built, header, geomAll, W, H, margin);
+            if (sc < best) { best = sc; bestS = s; if (sc === 0) break; }
           }
           if (bestS !== shifts[i]) { shifts[i] = bestS; improved = true; }
           cur = run();
