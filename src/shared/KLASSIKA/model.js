@@ -27,15 +27,50 @@
 //   ⇒ U = (WT/2 − a/2)/c + a s/(c + s),   q = WT/2 + U (s − c) + a c,   CE = BD = a/2 − a s c/(s + c).
 //   Поворот торца в плане: кромка BC идёт под углом α к длине стола (плоскость крыла — под α к торцу рамки).
 //   Стойка в плоскости крыла: от u = WB/(2c) на полу до u = U на высоте h.
-//   Если торец стойки (или низ галки) выходит за наружный контур рамки, или условие A ∈ BC и CE = BD не выполняется,
-//   или лонжерон слишком короткий — возвращается error, значение D не подрезается.
+//   Торец и тело стойки сразу под рамкой (на высоту профиля) должны целиком лежать в материале рамки — между наружным
+//   и внутренним контурами (допуск 0,1 мм), ничего не торчит в проём. Если не получается, или условие A ∈ BC и CE = BD
+//   не выполняется, или лонжерон слишком короткий — возвращается error, значение D не подрезается.
 // Всё сливается в ОДНО тело (fuseAll + simplify).
 import { frame, box, innerPolygon, free } from "../lib/model.js";
 import { PROFILES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dim, dimAB } from "../render/dimhelpers.js";
 import { frameMembers, sum } from "../lib/length.js";
 
-const D2R = Math.PI / 180, MAX_ALPHA = 75, MIN_EDGE = 12, MIN_BEAM = 100;
+const D2R = Math.PI / 180, MAX_ALPHA = 75, MIN_EDGE = 12, MIN_BEAM = 100, FIT_TOL = 0.1;
+
+/** точка в материале рамки (наружный прямоугольник минус внутренний проём), допуск FIT_TOL */
+function inFrame(p, a, L, WT) {
+  if (p.dX < -FIT_TOL || p.dY < -FIT_TOL || p.dX > L + FIT_TOL || p.dY > WT + FIT_TOL) return false;
+  return !(p.dX > a + FIT_TOL && p.dY > a + FIT_TOL);
+}
+function segHitsOpening(p, q, a) {
+  const thr = a + FIT_TOL, tSpan = (u0, u1) => {
+    if (Math.abs(u1 - u0) < 1e-12) return u0 > thr ? [0, 1] : [1, 0];
+    const t = (thr - u0) / (u1 - u0);
+    return u1 > u0 ? [Math.max(0, t), 1] : [0, Math.min(1, t)];
+  };
+  const [x0, x1] = tSpan(p.dX, q.dX), [y0, y1] = tSpan(p.dY, q.dY);
+  return Math.max(x0, y0) < Math.min(x1, y1) - 1e-12;
+}
+function pointInConvex(p, pts) {
+  let sign = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const cr = (b.dX - a.dX) * (p.dY - a.dY) - (b.dY - a.dY) * (p.dX - a.dX);
+    if (Math.abs(cr) <= FIT_TOL * Math.hypot(b.dX - a.dX, b.dY - a.dY)) continue;   // на ребре — ещё материал
+    const s = Math.sign(cr);
+    if (!sign) sign = s; else if (s !== sign) return false;
+  }
+  return pts.length > 0;
+}
+/** выпуклый многоугольник целиком в материале рамки (вершины, рёбра и внутренний угол проёма) */
+function polyInFrame(pts, a, L, WT) {
+  if (!pts.every((p) => inFrame(p, a, L, WT))) return false;
+  for (let i = 0; i < pts.length; i++) if (segHitsOpening(pts[i], pts[(i + 1) % pts.length], a)) return false;
+  if (pointInConvex({ dX: a + 2 * FIT_TOL, dY: a + 2 * FIT_TOL }, pts)) return false;   // внутренний угол проёма внутри многоугольника
+  return true;
+}
+
 const controls = [range("L", "Длина", 800, 3000, 10, 1200), range("WT", "Ширина верха", 400, 1000, 10, 610), range("WB", "Ширина низа", 200, 1000, 10, 400),
   range("D", "Глубина галки", 40, 600, 1, 140), range("H", "Высота", 400, 1100, 10, 710), profileCtl("50x25"), colorCtl("черный")];
 const prof = (p) => findIn(PROFILES, p.profile);
@@ -55,12 +90,18 @@ export function derive({ L, WT, WB, H, D }, a, b) {
   const Bot = { dX: q - lb * s, dY: WT / 2 - lb * c };
   const g = { alpha: al, alphaDeg, galkaDeg: 180 - 2 * alphaDeg, c, s, h, U, q, CE, lb, Xa, lean, leanDeg: lean / D2R, w, um, outer, inner,
     B, C, B2, C2, Bot, beam: 2 * Xa };
-  const inside = (p) => p.dX >= -0.05 && p.dY >= -0.05 && p.dX <= L + 0.05 && p.dY <= WT + 0.05;
   const tA = s + c > 0 ? c / (s + c) : -1;
   const ceEq = Math.abs(B.dY - C.dX) < 0.05 && Math.abs(B.dY - CE) < 0.05;
   if (!(tA > 0 && tA < 1) || !ceEq) return fail("При такой глубине галки стойка не стыкуется с рамкой", g);
-  if (![B, C, B2, C2].every(inside)) return fail("При такой глубине галки стойка выходит за пределы рамки", g);
-  if (!inside(Bot) || WB > WT) return fail("При такой глубине галки стойка выходит за пределы рамки", g);
+  // Торец и участок стойки сразу под рамкой (на толщину профиля b) должны целиком лежать в материале рамки:
+  // между наружным и внутренним контурами, допуск 0,1 мм. Условия A ∈ BC и CE = BD однозначно задают U и q при данном α,
+  // другого положения стыка, которое удовлетворяло бы правилу, нет.
+  const add = (p, u) => ({ dX: p.dX + u * s, dY: p.dY + u * c });
+  const du = k * b;                                                                   // сдвиг сечения вниз на высоту рамки, вглубь по u
+  const top = [B, C, C2, B2], under = top.map((p) => add(p, du)), swept = [B2, C2, add(C2, du), add(B2, du)];
+  const outBot = Bot.dX < -FIT_TOL || Bot.dY < -FIT_TOL || Bot.dX > L + FIT_TOL || Bot.dY > WT + FIT_TOL;
+  if (![top, under, swept].every((poly) => polyInFrame(poly, a, L, WT)) || outBot || WB > WT)
+    return fail("При такой глубине галки стойка выходит за пределы рамки", g);
   if (2 * Xa < MIN_BEAM) return fail("При такой глубине галки лонжерон получается короче 100 мм", g);
   if (inner[1][0] - um < MIN_EDGE || U - w - um < MIN_EDGE) return fail("При такой глубине галки профиль не помещается в галку", g);
   if (h - b < 4 * b) return fail("«Высота» слишком мала для профиля", g);
