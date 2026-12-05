@@ -67,9 +67,16 @@ function build(article, raw) {
   const S = BY_ID[article];
   if (!S) throw new Error("неизвестный артикул " + article);
   const { p, warnings } = S.normalize(raw);
+  const error = S.derive?.(p)?.error || null;
+  if (error) return { S, p, warnings: warnings.includes(error) ? warnings : [...warnings, error], solid: null, pieces: null, error };
   // spec.assembly: тела касаются только в точках и не сливаются — один compound из отдельных тел (проверка по каждому телу), а не fuseAll
   const pieces = S.assembly ? S.parts(p) : null, solid = pieces ? assemble(pieces) : fuseAll(S.parts(p));
   return { S, p, warnings, solid, pieces };
+}
+/** простой чертёж-заглушка с текстом ошибки (без тела), чтобы UI показал сообщение и не оставил старый чертёж */
+function errorSvg(msg) {
+  const t = String(msg).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400" viewBox="0 0 1600 400"><rect width="1600" height="400" fill="#fff"/><text x="80" y="200" font-size="36" font-family="DejaVu Sans, Arial, sans-serif" fill="#b00000">${t}</text></svg>`;
 }
 // текстуры тонов (public/tex/<id>.jpg) -> data:URI: SVG чертежа самодостаточен (PNG через canvas и PDF не подгружают внешние картинки)
 const texCache = new Map();
@@ -90,7 +97,14 @@ self.onmessage = async ({ data }) => {
   try {
     await ready;
     if (type === "draw") {
-      const t0 = performance.now(), { S, p, warnings, solid, pieces } = build(data.article, data.params);
+      const t0 = performance.now(), built = build(data.article, data.params), { S, p, warnings, solid, pieces, error } = built;
+      if (error) {
+        self.postMessage({ id, type: "drawn", article: S.id, svg: errorSvg(error), W: 1600, H: 400, error,
+          check: { ok: true, segments: 0, margin: 8 }, adjust: { attempts: 0, layout: S.layout, offsetK: 1, shrink: 1, labelShifts: [] },
+          params: p, warnings, bbox: [0, 0, 0], expectBBox: S.expectBBox(p), solid: { solids: 0, valid: false, watertight: false, bboxOK: false, ok: false },
+          name: sizeName(S, p), ms: Math.round(performance.now() - t0) });
+        return;
+      }
       try {
         const exp = S.expectBBox(p), chk = pieces ? checkAssembly(S.id, pieces, exp) : checkSolid(S.id, solid, exp);
         const fills = S.fills ? S.fills(p) : [], textures = await loadTextures(fills);
@@ -100,7 +114,8 @@ self.onmessage = async ({ data }) => {
           name: sizeName(S, p), ms: Math.round(performance.now() - t0) });
       } finally { free(solid); free(pieces); }
     } else if (type === "export") {
-      const { S, p, solid, pieces } = build(data.article, data.params);
+      const { S, p, solid, pieces, error } = build(data.article, data.params);
+      if (error) throw new Error(error);
       try {
         const blob = solid.blobSTL({ tolerance: 0.05, angularTolerance: 0.1, binary: true });
         const buffer = await blob.arrayBuffer();
