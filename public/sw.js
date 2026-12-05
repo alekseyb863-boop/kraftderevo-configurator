@@ -60,27 +60,31 @@ async function prune() {
   }
 }
 
-async function cacheFirst(req) {
+// Попадание отдаём ровно тем Response, что лежит в Cache Storage (без new Response): к нему Chrome привязывает кэш скомпилированного
+// кода WASM (WebAssembly.compileStreaming в воркере) — повторный заход не компилирует ядро заново. Поэтому в кэш кладётся копия,
+// уже помеченная X-KD-Cache: hit и с MIME application/wasm, а по сети (первый заход) уходит копия с пометкой miss.
+async function cacheFirst(req, event) {
   const cache = await caches.open(ASSET_CACHE);
   const hit = await cache.match(req);
   if (hit) {
-    await touch(req.url);
-    return tagged(req.url, hit, true);
+    touch(req.url);
+    return hit.headers.get("X-KD-Cache") === "hit" ? hit : tagged(req.url, hit, true);   // старые записи (до этой версии SW) — как раньше
   }
   const fresh = await fetch(req);
   if (fresh && fresh.ok) {
-    const stored = tagged(req.url, fresh, false);
-    const toCache = stored.clone();
-    try {
-      await cache.put(req, toCache);
-      await touch(req.url);
-      prune();
-    } catch (e) {
-      if (e && e.name === "QuotaExceededError") {
-        try { await prune(); await cache.put(req, stored.clone()); await touch(req.url); } catch { /* нет места */ }
+    const toCache = tagged(req.url, fresh.clone(), true), out = tagged(req.url, fresh, false);
+    event.waitUntil((async () => {
+      try {
+        await cache.put(req, toCache);
+        await touch(req.url);
+        prune();
+      } catch (e) {
+        if (e && e.name === "QuotaExceededError") {
+          try { await prune(); await cache.put(req, tagged(req.url, await fetch(req), true)); await touch(req.url); } catch { /* нет места */ }
+        }
       }
-    }
-    return stored;
+    })());
+    return out;
   }
   return fresh;
 }
@@ -119,5 +123,5 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirst(req));
     return;
   }
-  if (isHashedAsset(req.url)) event.respondWith(cacheFirst(req));
+  if (isHashedAsset(req.url)) event.respondWith(cacheFirst(req, event));
 });

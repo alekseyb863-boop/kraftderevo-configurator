@@ -35,27 +35,76 @@ async function fetchBytes(url, label, sizeHint, report = false) {
   if (report) stage(label, { loaded, total });
   return out;
 }
+/**
+ * WASM через WebAssembly.compileStreaming(fetch): компиляция идёт во время скачивания, и Chrome кэширует скомпилированный код
+ * между заходами (code cache привязан к исходному Response из сети / HTTP-кэша / Cache Storage SW — поэтому Response не пересобираем,
+ * прогресс считаем по его клону). Нет compileStreaming, не тот MIME, ошибка — прежний путь: байты + wasmBinary.
+ */
+async function compileStreaming(url, label) {
+  if (typeof WebAssembly.compileStreaming !== "function") return null;
+  let resp;
+  try { resp = await fetch(url); } catch { return null; }
+  if (!resp.ok) throw new Error(`не скачался файл ${url.split("/").pop()}: HTTP ${resp.status} ${resp.statusText}`);
+  const type = (resp.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (type !== "application/wasm") { try { resp.body?.cancel(); } catch { /* */ } return null; }
+  const enc = resp.headers.get("content-encoding"), cl = Number(resp.headers.get("content-length")) || 0, total = !enc && cl ? cl : WASM_SIZE_HINT;
+  const counter = resp.clone();
+  const progress = (async () => {                         // только индикатор: ошибки чтения клона не мешают компиляции
+    try {
+      const reader = counter.body.getReader(); let loaded = 0, lastPost = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        loaded += value.length;
+        const now = performance.now();
+        if (now - lastPost > 150) { lastPost = now; stage(label, { loaded, total }); }
+      }
+      stage("Запускаю CAD-ядро (компиляция WASM)…", { loaded, total: loaded, compiling: true });
+    } catch { /* */ }
+  })();
+  try {
+    const module = await WebAssembly.compileStreaming(resp);
+    await progress;
+    return module;
+  } catch (e) {
+    if (/memory|alloc|RangeError/i.test(String(e && (e.stack || e.message || e)))) throw e;
+    console.warn("compileStreaming не удался, загружаю WASM байтами:", e);
+    return null;
+  }
+}
 async function init() {
   const base = await basePromise, url = (n) => new URL(`fonts/${n}`, base).href;
-  stage("Скачиваю CAD-ядро (OpenCascade WASM, ~23 МБ)…", { loaded: 0, total: WASM_SIZE_HINT });
-  const [wasmBinary, reg, bold] = await Promise.all([
-    fetchBytes(wasmUrl, "Скачиваю CAD-ядро (OpenCascade WASM, ~23 МБ)…", WASM_SIZE_HINT, true),
-    fetchBytes(url("DejaVuSans.ttf"), "Шрифт…").then((u) => u.buffer),
-    fetchBytes(url("DejaVuSans-Bold.ttf"), "Шрифт…").then((u) => u.buffer)]);
-  stage("Запускаю CAD-ядро (компиляция WASM, на телефоне до 10–20 секунд)…", { loaded: wasmBinary.length, total: wasmBinary.length, compiling: true });
+  const label = "Скачиваю CAD-ядро (OpenCascade WASM, ~23 МБ)…";
+  stage(label, { loaded: 0, total: WASM_SIZE_HINT });
+  const fontsP = Promise.all([fetchBytes(url("DejaVuSans.ttf"), "Шрифт…").then((u) => u.buffer), fetchBytes(url("DejaVuSans-Bold.ttf"), "Шрифт…").then((u) => u.buffer)]);
   let oc;
   try {
-    // wasmBinary: без instantiateStreaming (не зависит от MIME-типа ответа), любая ошибка компиляции/памяти попадает сюда
-    oc = await opencascade({ wasmBinary, locateFile: () => wasmUrl });
+    const t0 = performance.now();
+    const module = await compileStreaming(wasmUrl, label);
+    if (module) {
+      // готовый WebAssembly.Module -> instantiateWasm (emscripten): ошибка инстанцирования отклоняет ожидание, а не вешает его
+      let rejectInst;
+      const instFailed = new Promise((_, rej) => (rejectInst = rej));
+      oc = await Promise.race([opencascade({ locateFile: () => wasmUrl, instantiateWasm(imports, done) { WebAssembly.instantiate(module, imports).then(done, rejectInst); return {}; } }), instFailed]);
+      wasmInfo = { via: "compileStreaming", ms: Math.round(performance.now() - t0) };
+    } else {
+      const wasmBinary = await fetchBytes(wasmUrl, label, WASM_SIZE_HINT, true);
+      stage("Запускаю CAD-ядро (компиляция WASM, на телефоне до 10–20 секунд)…", { loaded: wasmBinary.length, total: wasmBinary.length, compiling: true });
+      // wasmBinary: без instantiateStreaming (не зависит от MIME-типа ответа), любая ошибка компиляции/памяти попадает сюда
+      oc = await opencascade({ wasmBinary, locateFile: () => wasmUrl });
+      wasmInfo = { via: "bytes", ms: Math.round(performance.now() - t0) };
+    }
   } catch (e) {
     const mem = /memory|alloc|RangeError/i.test(String(e && (e.stack || e.message || e))) ? " (похоже, браузеру не хватило памяти под WASM)" : "";
     throw new Error("не удалось запустить WASM: " + String((e && e.message) || e) + mem);
   }
+  const [reg, bold] = await fontsP;
   setOC(oc);
   setFonts(reg, bold);
 }
+let wasmInfo = null;
 const fail = (e) => self.postMessage({ type: "initerror", message: String((e && e.message) || e), stack: String((e && e.stack) || "").split("\n").slice(0, 4).join(" | ") });
-const ready = init().then(() => self.postMessage({ type: "ready" }), (e) => { fail(e); throw e; });
+const ready = init().then(() => self.postMessage({ type: "ready", wasm: wasmInfo }), (e) => { fail(e); throw e; });
 ready.catch(() => {});                                   // ошибка уже отправлена в UI; без unhandled rejection
 self.addEventListener("unhandledrejection", (ev) => fail(ev.reason));
 self.postMessage({ type: "meta", articles: meta() });

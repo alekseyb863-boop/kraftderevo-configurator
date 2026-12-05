@@ -53,7 +53,7 @@ if (worker) {
     if (data.type === "meta") { articles = data.articles; byId = Object.fromEntries(articles.map((a) => [a.id, a])); buildTiles(); const h = decodeURIComponent(location.hash.slice(1)); if (h === "tables") setTab("tables"); else if (h in byId) { tabArticle[byId[h].tab] = h; if (byId[h].tab === "tables") tableBaseManual = true; setTab(byId[h].tab); } else setTab("legs"); return; }
     if (data.type === "stage") return showProgress(data);
     if (data.type === "initerror") return showError(data.message + (data.stack ? "\n" + data.stack : ""));
-    if (data.type === "ready") { ready = true; clearTimeout(watchdog); $("progress").hidden = true; $("diag").hidden = true; setStatus("готово"); request(0); return; }
+    if (data.type === "ready") { window.__wasm = data.wasm; console.info("[wasm]", data.wasm); ready = true; clearTimeout(watchdog); $("progress").hidden = true; $("diag").hidden = true; setStatus("готово"); request(0); return; }
     if (data.type === "checked") return onChecked(data);
     const p = pending.get(data.id); if (!p) return; pending.delete(data.id);
     data.type === "error" ? p.reject(new Error(data.message)) : p.resolve(data);
