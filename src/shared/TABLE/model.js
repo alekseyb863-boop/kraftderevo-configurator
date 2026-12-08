@@ -15,6 +15,7 @@ import { TOP_CONTROLS, topFills, topLines, fixTone, fixT, topSolid, topHlr } fro
 const TOP_KEYS = TOP_CONTROLS.map((c) => c.key);
 import { spec as H031 } from "../H031/model.js";
 import { spec as H050 } from "../H050/model.js";
+import { spec as H027_1 } from "../H027-1/model.js";
 import { spec as H028 } from "../H028/model.js";
 import { spec as A0106 } from "../0106/model.js";
 import { spec as A0090 } from "../0090/model.js";
@@ -36,6 +37,7 @@ export const LEG_COLORS = [
 const LEGS = [
   { leg: H031, kind: "pair", w: "W" },
   { leg: H050, kind: "pair", w: "WT" },
+  { leg: H027_1, kind: "pair", w: "WT" },   // Н027-1: «галки» обращены острием (вершиной «V») друг к другу, к центру стола; ширина верха = ширина столешницы − 2·отступ
   { leg: H028, kind: "pair", w: "W" },
   { leg: A0106, kind: "pair", w: "WT" },   // 0106: ширина верха = ширина столешницы − 2·отступ; низ, глубины и профиль — свои
   { leg: A0090, kind: "pair", w: "W" },

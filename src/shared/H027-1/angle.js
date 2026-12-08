@@ -17,8 +17,10 @@ export function fmtGalka(deg) {
 
 /** внутренний угол галки в градусах, или null если сочетание не строится */
 export function galkaInteriorDeg(p) {
-  const A = Number(p.WT), C = Number(p.D);
-  const t = Number(String(p.profile || "").split("x")[0]);
+  // вкладка «Столы»: параметры ножки с префиксом leg_, ширина верха = ширина столешницы − 2·отступ по ширине
+  const tbl = p.leg_D != null;
+  const A = tbl ? Number(p.W) - 2 * Number(p.offW || 0) : Number(p.WT), C = Number(tbl ? p.leg_D : p.D);
+  const t = Number(String((tbl ? p.leg_profile : p.profile) || "").split("x")[0]);
   if (!(t > 0 && A > 0 && C > t)) return null;
   const f = (a) => (A / 2) * Math.tan(a) + t * Math.cos(a) - C;
   const hi = MAX_ALPHA * D2R;
