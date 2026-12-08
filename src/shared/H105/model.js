@@ -12,14 +12,13 @@
 // ПРОВЕРКА: наклонные должны упираться в диагональ в пределах её длины, треугольники — вмещать профиль; иначе угол подбирается ближайший допустимый (предупреждение).
 import * as R from "replicad";
 import { prism, frame, innerPolygon } from "../lib/model.js";
-import { range, intCtl, profileCtl, colorCtl, findIn, baseNormalize, frameFeasible } from "../lib/params.js";
-import { PROFILES_H031 } from "../H031/model.js";
+import { PROFILES, range, intCtl, profileCtl, colorCtl, findIn, baseNormalize, frameFeasible } from "../lib/params.js";
 import { dimAB } from "../render/dimhelpers.js";
 import { angleArcXZ } from "../render/arcs.js";
 
-const prof = (p) => findIn(PROFILES_H031, p.profile);
+const prof = (p) => findIn(PROFILES, p.profile);
 const controls = [range("WT", "Ширина верха", 150, 1200, 10, 500), range("WB", "Ширина низа", 150, 1200, 10, 300), range("H", "Высота", 300, 1500, 10, 710),
-  range("A", "Угол ножек", 30, 89, 1, 70, "°"), profileCtl("40x20", "profile", "Профиль", PROFILES_H031), colorCtl("черный"), intCtl("nRods", "Кол-во прутков", 0, 60, 0)];
+  range("A", "Угол ножек", 30, 89, 1, 70, "°"), profileCtl("40x20"), colorCtl("черный"), intCtl("nRods", "Кол-во прутков", 0, 60, 0)];
 export const ROD_D = 8;
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b) => [a[0] + b[0], a[1] + b[1]], mul = (a, k) => [a[0] * k, a[1] * k];
@@ -117,12 +116,15 @@ export const spec = {
     // с прутками верхний треугольник занят: дуга у вершины, выноска из вершины внутреннего угла вниз-влево наружу ножки, подпись слева от левой наклонной чуть ниже верха
     const upOut = () => { const v = iu[0], r = Math.max(30, Math.min(55, 0.1 * Math.min(WT, H)));
       const a = angleArcXZ(v, [1, 0], g.uUp, r, 0, `${p.A}°`, 0, 32, true); a.at = [g.TL[0] - 60 * k, 0, p.H - Math.min(150, 0.2 * p.H) * k]; a.from = [v[0], 0, v[1]]; return a; };   // выноска — из вершины угла
+    // глубокий профиль (a > 45): нижний внутренний треугольник тесный — дуга у вершины, выноска вправо за ножку, подпись между ножкой и линией высоты
+    const loOut = () => { const v = il[1], r = Math.max(30, Math.min(55, 0.1 * Math.min(WB, H)));
+      const a = angleArcXZ(v, [-1, 0], g.uLo, r, 0, `${p.A}°`, 0, 32, true); a.at = [g.BR[0] + 0.55 * (xr + O - g.BR[0]), 0, 0.14 * H]; a.from = [v[0], 0, v[1]]; return a; };
     return [
       dimAB([-WT / 2, 0, H], [WT / 2, 0, H], [-WT / 2, 0, H + O], [WT / 2, 0, H + O], `${WT} мм`),
       dimAB([-WB / 2, 0, 0], [WB / 2, 0, 0], [-WB / 2, 0, -O], [WB / 2, 0, -O], `${WB} мм`),
       dimAB([WB / 2, 0, 0], [WT / 2, 0, H], [xr + O, 0, 0], [xr + O, 0, H], `${H} мм`),             // высота — справа, от правых концов верха и низа
       p.nRods > 0 ? upOut() : arcAt(iu, 0, [1, 0], g.uUp),                                                 // угол у верхнего треугольника (с прутками — подпись снаружи)
-      arcAt(il, 1, [-1, 0], g.uLo),                                                                        // угол у нижнего треугольника
+      prof(p).a > 45 ? loOut() : arcAt(il, 1, [-1, 0], g.uLo),                                            // угол у нижнего треугольника (глубокий профиль — подпись снаружи, справа от ножки)
     ];
   },
   textLines: (p) => ["Ножка Н105", `Профиль ${prof(p).label} мм`, `Цвет: ${p.color}`, `Ширина верха: ${p.WT} мм`, `Ширина низа: ${p.WB} мм`, `Высота: ${p.H} мм`, `Угол ножек: ${p.A}°`, ...(p.nRods > 0 ? [`Кол-во прутков: ${p.nRods}`] : [])],

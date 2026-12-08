@@ -80,6 +80,8 @@ export function derive({ L, WT, WB, H, D }, a, b) {
   const al = Math.atan((2 * D) / WB), alphaDeg = al / D2R, c = Math.cos(al), s = Math.sin(al), h = H - b;
   const fail = (error, extra = {}) => ({ error, alphaDeg, galkaDeg: 180 - 2 * alphaDeg, c, s, h, ...extra });
   if (!(D > 0 && WB > 0 && WT > 0 && L > 0 && H > 0)) return fail("размеры должны быть положительными");
+  // у квадратного профиля наклонная стойка в плане (a × b/cos) не помещается под рамкой шириной a: конструкция строится только на прямоугольных профилях
+  if (a <= b) return fail("Подстолье Классика не строится на квадратном профиле: наклонная стойка не помещается под рамкой. Выберите прямоугольный профиль (40×20 … 80×40).");
   if (alphaDeg > MAX_ALPHA) return fail(`При такой глубине галки и ширине низа угол «V» получается больше ${MAX_ALPHA}°`);
   const U = (WT / 2 - a / 2) / c + (a * s) / (c + s), q = WT / 2 + U * (s - c) + a * c, CE = a / 2 - (a * s * c) / (s + c);
   const lb = WB / (2 * c), Xa = L / 2 - q, k = (U - lb) / h, lean = Math.atan(k), w = b / Math.cos(lean);

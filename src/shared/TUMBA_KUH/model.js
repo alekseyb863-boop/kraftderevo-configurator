@@ -13,7 +13,7 @@
 //   4) по одному на верхней грани каждого бокового профиля — на середине Ширины;
 //   5) по одному на каждой стойке, на её передней грани, на «Высоте отверстий к стене» от верха (зеркально на обеих стойках).
 import { box, prismYZ } from "../lib/model.js";
-import { range, select, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, select, findIn, baseNormalize } from "../lib/params.js";
 import { dimAB } from "../render/dimhelpers.js";
 import { holePositions } from "../lib/holes.js";
 import { makeView } from "../render/projection.js";
@@ -22,8 +22,6 @@ export { holePositions };
 
 const HOLE_D = 5, MIN_STEP = 100, MIN_POST_HOLE = 8;
 /** сечения a × b (a — в плане, b — по высоте) */
-export const PROFILES = [["20x20", 20, 20], ["25x25", 25, 25], ["30x30", 30, 30], ["40x40", 40, 40], ["30x20", 30, 20], ["40x20", 40, 20], ["50x25", 50, 25]]
-  .map(([id, a, b]) => ({ id, a, b, label: `${a}×${b}` }));
 const controls = [range("W", "Длина", 300, 3000, 1, 780), range("D", "Ширина", 150, 1000, 1, 300), range("H", "Высота", 150, 1000, 1, 300),
   select("profile", "Профиль", PROFILES, "20x20"),
   range("hmin", "Отступ отверстий мин", 20, 300, 1, 75), range("hmax", "Отступ отверстий макс", 20, 300, 1, 85),

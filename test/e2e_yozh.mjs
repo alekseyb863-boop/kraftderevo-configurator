@@ -27,7 +27,7 @@ try {
   const labels = await page.$$eval("#controls .row > span:first-child", (s) => s.map((x) => x.textContent));
   ok(JSON.stringify(labels) === JSON.stringify(["Длина", "Ширина", "Высота", "Профиль"]), "подписи полей: " + labels.join(", "));
   const opts = await page.$$eval('#controls [data-key="profile"] option', (o) => o.map((x) => x.textContent.replace(" мм", "")));
-  ok(["40×20", "40×40", "60×30", "60×40", "80×40"].every((o) => opts.includes(o)), "профили: " + opts.join(", "));
+  ok(["40×20", "40×40", "60×30", "60×60", "80×40"].every((o) => opts.includes(o)), "профили: " + opts.join(", "));
   let L = await last();
   ok(L.params.W === 1150 && L.params.D === 1250 && L.params.H === 450 && L.params.profile === "40x20", "умолчания 1150×1250×450, профиль 40×20: " + JSON.stringify(L.params));
   // полная проверка тела (valid, watertight) приходит от воркера отдельным сообщением после чертежа — ждём её
@@ -41,7 +41,7 @@ try {
   const svgInfo = await page.$eval("#view svg", (s) => ({ box: s.querySelectorAll("#box polyline").length, geo: s.querySelectorAll("#geometry polyline").length, bg: s.querySelector("rect").getAttribute("fill") }));
   ok(svgInfo.box === 12 && svgInfo.geo > 20 && svgInfo.bg === "#fff", "SVG: белый фон, " + svgInfo.geo + " линий модели, тонкий контур коробки (" + svgInfo.box + " рёбер)");
   // другие размеры и профили (в т.ч. Длина > Ширина — без поворота)
-  for (const [W, D, H, pr] of [[1300, 700, 500, "60x40"], [600, 1800, 750, "40x40"], [2000, 2000, 300, "80x40"], [400, 400, 400, "60x30"]]) {
+  for (const [W, D, H, pr] of [[1300, 700, 500, "60x30"], [600, 1800, 750, "40x40"], [2000, 2000, 300, "80x40"], [400, 400, 400, "60x30"]]) {
     await page.selectOption('#controls [data-key="profile"] select', pr); await set("W", W); await set("D", D); await set("H", H);
     await wait((l, a) => l.params.W === a[0] && l.params.D === a[1] && l.params.H === a[2] && l.params.profile === a[3], [W, D, H, pr]);
     await page.waitForTimeout(200);

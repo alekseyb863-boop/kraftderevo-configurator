@@ -68,7 +68,7 @@ try {
     ok(tx.includes(`Отверстия ${c.v.n} шт., отступ ${c.e} мм, шаг ${c.s} мм`) && tx.includes(`${c.e} мм`) && tx.includes(`${c.s} мм`), `  отступ ${c.e}, шаг ${c.s} (подпись и размерные линии обновились)`);
   }
   await set("W", 780); await set("n", 4); await wait((l) => l.params.W === 780 && l.params.n === 4);
-  for (const [W, D, H, pr] of [[1200, 400, 500, "40x40"], [600, 250, 350, "30x20"], [2000, 600, 800, "50x25"], [500, 800, 200, "25x25"]]) {
+  for (const [W, D, H, pr] of [[1200, 400, 500, "40x40"], [600, 250, 350, "60x30"], [2000, 600, 800, "50x25"], [500, 800, 200, "25x25"]]) {
     await page.selectOption('#controls [data-key="profile"] select', pr); await set("W", W); await set("D", D); await set("H", H);
     await wait((l, a) => l.params.W === a[0] && l.params.D === a[1] && l.params.H === a[2] && l.params.profile === a[3], [W, D, H, pr]);
     await page.waitForTimeout(200);

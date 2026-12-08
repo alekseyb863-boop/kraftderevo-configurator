@@ -7,23 +7,26 @@
 //   Вертикальная рамка стоит в плоскости, проходящей по СЕРЕДИНЕ глубины основания (y ∈ [(D − a)/2, (D + a)/2]); стойки стоят на коротких сторонах основания
 //   вровень с его внешними гранями x ∈ [0, a] и [W − a, W], z ∈ [a, H]; перекладина x ∈ [a, W − a], z ∈ [H − a, H] (верх вровень со стойками, углы острые).
 //   Нижней перемычки в вертикальной рамке нет. Всё сливается в ОДНО тело (fuseAll + simplify).
+// ПРОФИЛЬ a×b из единого списка (lib/params.js): a — размер в глубину (Y), b — размер по X. Все наружные грани вровень, поэтому сечение каждого элемента — a×b:
+//   стойки: x = b, y = a; элементы вдоль X (сечение YZ): y = a, z = b; элементы вдоль Y (сечение XZ): x = b, z = a (трубы повёрнуты, верх/низ вровень с полом/верхом).
+//   У квадратного профиля a = b — как раньше.
 import { box } from "../lib/model.js";
-import { SQUARES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dimAB } from "../render/dimhelpers.js";
 
 const controls = [range("H", "Высота", 500, 2200, 10, 1500), range("W", "Ширина", 300, 2000, 10, 800), range("D", "Глубина", 200, 1000, 10, 400),
-  profileCtl("25x25", "profile", "Профиль", SQUARES), colorCtl("черный")];
-const prof = (p) => findIn(SQUARES, p.profile);
+  profileCtl("25x25"), colorCtl("черный")];
+const prof = (p) => findIn(PROFILES, p.profile);
 export const spec = {
   id: "V006-2", type: "Рейл", category: "Рейлы", name: "Рейл В006-2", about: "Открытая вешалка-рейл: вертикальная рамка на напольной рамке-основании", controls,
   normalize(raw) { const { p, warnings } = baseNormalize(controls, raw); return { p, warnings }; },
   parts(p) {
-    const a = prof(p).a, { H, W, D } = p, yc0 = (D - a) / 2, yc1 = (D + a) / 2;
-    return [box(0, W, 0, a, 0, a), box(0, W, D - a, D, 0, a), box(0, a, a, D - a, 0, a), box(W - a, W,  a, D - a, 0, a),   // основание
-      box(0, a, yc0, yc1, a, H), box(W - a, W, yc0, yc1, a, H), box(a, W - a, yc0, yc1, H - a, H)];                        // стойки + перекладина
+    const { a, b } = prof(p), { H, W, D } = p, yc0 = (D - a) / 2, yc1 = (D + a) / 2;
+    return [box(0, W, 0, a, 0, b), box(0, W, D - a, D, 0, b), box(0, b, a, D - a, 0, a), box(W - b, W, a, D - a, 0, a),   // основание
+      box(0, b, yc0, yc1, a, H), box(W - b, W, yc0, yc1, a, H), box(b, W - b, yc0, yc1, H - b, H)];                        // стойки + перекладина
   },
   /** метраж: основание + 2 стойки + перекладина */
-  profileLength(p) { const a = prof(p).a, { H, W, D } = p; return 2 * W + 2 * (D - 2 * a) + 2 * (H - a) + (W - 2 * a); },
+  profileLength(p) { const { a, b } = prof(p), { H, W, D } = p; return 2 * W + 2 * (D - 2 * a) + 2 * (H - a) + (W - 2 * b); },
   expectBBox: (p) => [p.W, p.D, p.H],
   view: { az: 35, el: 16 }, layout: "forms", auto: true,
   dims(p, k = 1) {

@@ -1,30 +1,30 @@
 // 0118 Подстолье 0118 (круглый журнальный столик): верхнее и нижнее кольца одного диаметра, гнутые из квадратного профиля,
 // и 4 вертикальные ножки через 90°. Мм, Z вверх, ось — ось Z.
 //
-// РАЗМЕРЫ: D «Диаметр» — наружный диаметр колец; H «Высота» — общая, с кольцами. Профиль квадратный a×a (по умолчанию 20×20).
+// РАЗМЕРЫ: D «Диаметр» — наружный диаметр колец; H «Высота» — общая, с кольцами. Профиль a×b из единого списка (по умолчанию 20×20): a — высота кольца и ширина ножки (по касательной),
+//   b — толщина кольца по радиусу и размер ножки по радиусу (у квадрата a = b).
 // ГЕОМЕТРИЯ (всё — ОДНО тело): кольца — квадратное сечение a×a, повёрнутое вокруг оси (наружный радиус D/2, внутренний D/2 − a),
 //   нижнее z ∈ [0, a], верхнее z ∈ [H − a, H]; ножки a×a стоят на нижнем кольце и упираются в верхнее, z ∈ [a, H − a],
 //   центры ножек — на средней линии колец (радиус D/2 − a/2), через 90° (10°/100°/190°/280°).
 import * as R from "replicad";
 import { box, free } from "../lib/model.js";
-import { range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dimAB } from "../render/dimhelpers.js";
 import { makeView } from "../render/projection.js";
 import { circle3, extremeOn } from "../render/leaders.js";
 import { Irect, Arect, portalK, closedFrameK, fem2d, swayFromK } from "../lib/sway.js";
 
-const SQ = [15, 20, 25, 30, 40].map((a) => ({ id: `${a}x${a}`, a, b: a, label: `${a}×${a}` }));
 const LEGS = [10, 100, 190, 280];                       // ракурс как на фото: все 4 ножки видны, две ближе, две дальше
 const controls = [
-  profileCtl("20x20", "profile", "Профиль", SQ),
+  profileCtl("20x20"),
   range("D", "Диаметр", 500, 1500, 5, 500),
   range("H", "Высота", 150, 1200, 5, 450),
   colorCtl("черный"),
 ];
-const prof = (p) => findIn(SQ, p.profile);
-/** кольцо квадратного сечения: наружный радиус r, толщина a, z ∈ [z0, z0 + a] (настоящие цилиндрические поверхности) */
-function ring(r, a, z0) {
-  const o = R.makeCylinder(r, a, [0, 0, z0], [0, 0, 1]), i = R.makeCylinder(r - a, a + 2, [0, 0, z0 - 1], [0, 0, 1]);
+const prof = (p) => findIn(PROFILES, p.profile);
+/** кольцо прямоугольного сечения: наружный радиус r, толщина по радиусу b, высота h, z ∈ [z0, z0 + h] (настоящие цилиндрические поверхности) */
+function ring(r, b, h, z0) {
+  const o = R.makeCylinder(r, h, [0, 0, z0], [0, 0, 1]), i = R.makeCylinder(r - b, h + 2, [0, 0, z0 - 1], [0, 0, 1]);
   const res = o.cut(i); free(o, i); return res;
 }
 
@@ -38,9 +38,10 @@ export const spec = {
     return { p, warnings };
   },
   parts(p) {
-    const a = prof(p).a, { D, H } = p, rc = D / 2 - a / 2, out = [ring(D / 2, a, 0), ring(D / 2, a, H - a)];
+    const { a, b } = prof(p), { D, H } = p, ro = Math.sqrt((D / 2) ** 2 - (a / 2) ** 2), rc = ro - b / 2, out = [ring(D / 2, b, a, 0), ring(D / 2, b, a, H - a)];
+    // ножка шириной a (по касательной): наружные углы на окружности D (как у 0159), чтобы широкий профиль не выступал за диаметр
     for (const th of LEGS) {
-      const t = (th * Math.PI) / 180, leg = box(-a / 2, a / 2, -a / 2, a / 2, a, H - a);
+      const t = (th * Math.PI) / 180, leg = box(-b / 2, b / 2, -a / 2, a / 2, a, H - a);
       const r = leg.rotate(th, [0, 0, 0], [0, 0, 1]).translate([rc * Math.cos(t), rc * Math.sin(t), 0]);
       out.push(r);
     }
@@ -48,9 +49,9 @@ export const spec = {
   },
   /** раскачка (круглое; lib/sway.js), ГРУБО: 4 ножки a×a между кольцами; кольца заменены прямыми ригелями длиной в четверть окружности π(D − a)/4
    *  (между соседними ножками) с сечением кольца; 2 замкнутые рамы, ножки — шарниры на полу (нижнее кольцо лежит на полу) */
-  sway(p) { const a = prof(p).a, I = Irect(a, a), Ar = Arect(a, a); return swayFromK(2 * closedFrameK(p.H - a, I, (Math.PI * (p.D - a)) / 4, I, I, Ar, Ar), true); },
+  sway(p) { const { a, b } = prof(p), I = Irect(b, a), Ar = Arect(b, a); return swayFromK(2 * closedFrameK(p.H - a, I, (Math.PI * (p.D - b)) / 4, I, I, Ar, Ar), true); },
   /** метраж: 2 кольца по средней линии π·(D − a) + 4 ножки (H − 2a) */
-  profileLength(p) { const a = prof(p).a; return 2 * Math.PI * (p.D - a) + 4 * (p.H - 2 * a); },
+  profileLength(p) { const { a, b } = prof(p); return 2 * Math.PI * (p.D - b) + 4 * (p.H - 2 * a); },
   expectBBox: (p) => [p.D, p.D, p.H],
   view: { az: 35, el: 28 }, layout: "forms", auto: true,
   dims(p, k = 1) {

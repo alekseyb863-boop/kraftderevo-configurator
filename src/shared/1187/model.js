@@ -1,4 +1,4 @@
-// 1187 «Вешалка арт.1187» — настенная вешалка из одной гнутой трубы a×a (по умолчанию 20×20). Категория «Вешалки».
+// 1187 «Вешалка арт.1187» — настенная вешалка из одной гнутой трубы a×b из единого списка профилей (по умолчанию 20×20): a — ширина трубы (по Y), b — толщина в плоскости изгиба XZ (у квадрата a = b). Категория «Вешалки».
 // Оси: X — вылет от стены (вправо на виде), Y — толщина трубы (0..a, y = 0 — лицевая сторона), Z — высота. Плоскость изгиба — XZ.
 // ГЕОМЕТРИЯ (все размеры наружные, углы острые — как гнутая полоса без радиуса, одно тело):
 //   вертикальный верх: левая грань x = 0, z от H − V до H (длина V по наружной грани);
@@ -9,7 +9,7 @@
 //   2 отверстия Ø5 — имитация: окружности на правой видимой грани вертикального верха (x = a), по центру ширины, на 40 и 100 мм от верха;
 //   в модели не вырезаются (как отверстия «Тумба кух.»: spec.marks), на чертеже без размеров и выносок.
 import { prism, box } from "../lib/model.js";
-import { SQUARES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dimAB } from "../render/dimhelpers.js";
 import { makeView } from "../render/projection.js";
 import { angleArcXZ } from "../render/arcs.js";
@@ -17,24 +17,24 @@ import { angleArcXZ } from "../render/arcs.js";
 const VIEW = { az: 38, el: 20 };
 const EAR_H = 10, EAR_T = 3, HOLES = [40, 100], HOLE_D = 5;
 const controls = [
-  profileCtl("20x20", "profile", "Профиль", SQUARES),
+  profileCtl("20x20"),
   range("W", "Общая глубина", 100, 500, 1, 180),
   range("F", "Глубина плечика", 60, 500, 1, 150),
   range("H", "Общая высота", 300, 1200, 1, 520),
   range("V", "Высота настенной части", 120, 600, 1, 150),
   colorCtl("черный"),
 ];
-const prof = (p) => findIn(SQUARES, p.profile);
+const prof = (p) => findIn(PROFILES, p.profile);
 
 /** контур гнутой трубы в плоскости XZ и угол наклонного участка; null — наклон не строится */
 export function outline(p) {
-  const a = prof(p).a, { H, W, V, F } = p, B = [0, H - V], Fc = [W, 0];
+  const { a: w, b: a } = prof(p), { H, W, V, F } = p, B = [0, H - V], Fc = [W, 0];       // a — толщина в плоскости изгиба, w — ширина трубы (Y)
   const Rr = Math.hypot(B[0] - Fc[0], B[1] - Fc[1]), phi = Math.atan2(Fc[0] - B[0], B[1] - Fc[1]);
   if (a / Rr >= 1) return null;
   const ang = Math.acos(-a / Rr) - phi, d = [-Math.cos(ang), Math.sin(ang)];            // B ниже-левее прямой через угол (W, 0)
   const G = [a, Fc[1] + (d[1] * (a - Fc[0])) / d[0]];                                    // правая грань наклона ∩ x = a
   const C = [B[0] + (d[0] * (a - B[1])) / d[1], a];                                      // левая грань наклона ∩ верх лапки z = a
-  return { a, ang, G, C, pts: [[0, H], B, C, [W - F, a], [W - F, 0], Fc, G, [a, H]] };
+  return { a, w, ang, G, C, pts: [[0, H], B, C, [W - F, a], [W - F, 0], Fc, G, [a, H]] };
 }
 
 export const spec = {
@@ -42,7 +42,7 @@ export const spec = {
   about: "Настенная вешалка из одной гнутой трубы: вертикальный верх, наклон, лапка с ушком",
   controls,
   normalize(raw) {
-    const { p, warnings } = baseNormalize(controls, raw), a = prof(p).a;
+    const { p, warnings } = baseNormalize(controls, raw), a = prof(p).b;
     const minV = HOLES[1] + 2 * a; if (p.V < minV) { warnings.push(`«Высота настенной части»: ${p.V} → ${minV} мм (отверстия на 40 и 100 мм от верха).`); p.V = minV; }
     if (p.V > p.H - 3 * a - 60) { const n = p.H - 3 * a - 60; warnings.push(`«Высота настенной части»: ${p.V} → ${n} мм (остаётся место на наклон).`); p.V = n; }
     const minW = 3 * a + 40; if (p.W < minW) { warnings.push(`«Общая глубина»: ${p.W} → ${minW} мм.`); p.W = minW; }
@@ -53,12 +53,12 @@ export const spec = {
   },
   parts(p) {
     const o = outline(p), a = o.a, { H, W, F } = p;
-    return [prism(o.pts, 0, a), box(W - F, W - F + EAR_T, 0, a, a, a + EAR_H)];
+    return [prism(o.pts, 0, o.w), box(W - F, W - F + EAR_T, 0, o.w, a, a + EAR_H)];
   },
   // отверстия Ø5 — только окружности на правой видимой грани x = a (как у «Тумба кух.»), в теле/STL их нет
   marks(p) {
-    const a = prof(p).a;
-    return HOLES.map((h) => Array.from({ length: 29 }, (_, i) => { const t = (2 * Math.PI * i) / 28; return [a, a / 2 + (HOLE_D / 2) * Math.cos(t), p.H - h + (HOLE_D / 2) * Math.sin(t)]; }));
+    const { a: w, b: a } = prof(p);
+    return HOLES.map((h) => Array.from({ length: 29 }, (_, i) => { const t = (2 * Math.PI * i) / 28; return [a, w / 2 + (HOLE_D / 2) * Math.cos(t), p.H - h + (HOLE_D / 2) * Math.sin(t)]; }));
   },
   /** метраж трубы по оси: верх + наклон + лапка (ушко не считается) */
   profileLength(p) {
@@ -77,7 +77,7 @@ export const spec = {
       dimAB([0, 0, H], [0, 0, H - V], [-O, 0, H], [-O, 0, H - V], `${V} мм`),
       dimAB([0, 0, 0], [0, 0, H], [-2.2 * O, 0, 0], [-2.2 * O, 0, H], `${H} мм`),
       dimAB([W - F, 0, 0], [W, 0, 0], [W - F, 0, -O], [W, 0, -O], `${F} мм`),
-      { leader: true, curve: [], tip: [W - F + EAR_T / 2, 0, prof(p).a + EAR_H * 0.6], elbow: earElbow(p, O), text: `Ушко ${EAR_H}×${prof(p).a}` },
+      { leader: true, curve: [], tip: [W - F + EAR_T / 2, 0, prof(p).b + EAR_H * 0.6], elbow: earElbow(p, O), text: `Ушко ${EAR_H}×${prof(p).a}` },
     ];
   },
   /** при включённой галочке «№ заказа»: углы изгибов (выноски к внутренним углам) и длина наклонного профиля по его правой (наружной) грани */
@@ -112,29 +112,29 @@ function earElbow(p, O) {
  *  на умолчаниях 406,9 → 407 мм (по левой грани было бы 380,7, по оси ≈ 394). Верхний угол = 90° + наклон к горизонтали, нижний = наклон. */
 export function bendInfo(p) {
   const o = outline(p), deg = (o.ang * 180) / Math.PI;
-  return { a: o.a, ang: o.ang, G: o.G, C: o.C, top: 90 + deg, bottom: deg, len: Math.hypot(p.W - o.G[0], o.G[1]) };
+  return { a: o.a, w: o.w, ang: o.ang, G: o.G, C: o.C, top: 90 + deg, bottom: deg, len: Math.hypot(p.W - o.G[0], o.G[1]) };
 }
 /** угловые размеры дугами без стрелок (как у Н105). Верхний: центр — внутренний угол верхнего изгиба на дальнем ребре (y = a, видимый край
  *  внутренних граней), подпись правее настенной части выше дуги и выносной линии размера длины наклона. Нижний: центр — видимый внутренний угол
  *  на передней грани (верхнее переднее ребро плечика ∩ внутреннее переднее ребро наклона), радиус ≈ 1,5 ширины профиля, подпись выше-левее дуги,
  *  левее наклона. Подписи ставятся в экранных координатах (размер подписи на экране ~ габарит чертежа S) и переводятся в 3D на плоскости y = a. */
 function angleArcs(p, k = 1) {
-  const g = bendInfo(p), a = g.a, { P2, RIGHT, UP } = makeView(VIEW.az, VIEW.el), S = p.H + 90 * k;
+  const g = bendInfo(p), a = g.a, w = g.w, { P2, RIGHT, UP } = makeView(VIEW.az, VIEW.el), S = p.H + 90 * k;
   const r = 0.035 * S, hw = 0.036 * S, hh = 0.015 * S, m = 0.008 * S;
   const n = (q) => { const L = Math.hypot(q[0], q[1]); return [q[0] / L, q[1] / L]; };
   const to3 = ([tx, ty]) => {                                                   // P2(x, a, z) = (tx, ty) → x, z
-    const bx = tx - RIGHT[1] * a, by = ty - UP[1] * a, det = RIGHT[0] * UP[2] - RIGHT[2] * UP[0];
-    return [(bx * UP[2] - RIGHT[2] * by) / det, a, (RIGHT[0] * by - bx * UP[0]) / det];
+    const bx = tx - RIGHT[1] * w, by = ty - UP[1] * w, det = RIGHT[0] * UP[2] - RIGHT[2] * UP[0];
+    return [(bx * UP[2] - RIGHT[2] * by) / det, w, (RIGHT[0] * by - bx * UP[0]) / det];
   };
   // верх
-  const Gt = P2(g.G[0], a, g.G[1]), G0 = P2(g.G[0], 0, g.G[1]), nn = [Math.sin(g.ang), Math.cos(g.ang)], E = P2(g.G[0] + nn[0], 0, g.G[1] + nn[1]);
+  const Gt = P2(g.G[0], w, g.G[1]), G0 = P2(g.G[0], 0, g.G[1]), nn = [Math.sin(g.ang), Math.cos(g.ang)], E = P2(g.G[0] + nn[0], 0, g.G[1] + nn[1]);
   const slope = (E[1] - G0[1]) / (E[0] - G0[0]), cxT = Gt[0] + m + hw + 0.2 * r;
   const cyT = Math.max(Gt[1] + r + m + hh, G0[1] + (cxT + hw - G0[0]) * slope + m + hh);
-  const top = angleArcXZ(g.G, [0, 1], n([p.W - g.G[0], -g.G[1]]), r, 0, fmtDeg(g.top), a);
+  const top = angleArcXZ(g.G, [0, 1], n([p.W - g.G[0], -g.G[1]]), r, 0, fmtDeg(g.top), w);
   top.at = to3([cxT, cyT]);
   // низ: вершина — видимый внутренний угол на передней грани (верхнее переднее ребро плечика ∩ внутреннее переднее ребро наклона), y = 0;
   // дуга малого радиуса (≈ ширина профиля) поверх верхней грани плечика в V-зазоре; подпись выше-левее дуги, левее наклона
-  const rb = 1.5 * a, C0 = P2(g.C[0], 0, g.C[1]), Cf = P2(g.C[0], a, g.C[1]);
+  const rb = 1.5 * a, C0 = P2(g.C[0], 0, g.C[1]), Cf = P2(g.C[0], w, g.C[1]);
   const s0 = P2(g.C[0], 0, a), s1 = P2(0, 0, p.H - p.V), slantX = (y) => s0[0] + ((s1[0] - s0[0]) * (y - s0[1])) / (s1[1] - s0[1]);
   const fs = UP[0] / RIGHT[0], farY = (x) => Cf[1] + (x - Cf[0]) * fs;                  // дальнее ребро верха плечика на экране (наклонено)
   const arcTop = P2(g.C[0] - rb * Math.cos(g.ang / 2), 0, g.C[1] + rb * Math.sin(g.ang / 2))[1];

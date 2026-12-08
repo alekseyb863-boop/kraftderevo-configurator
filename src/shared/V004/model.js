@@ -7,28 +7,31 @@
 //   Низ (z ∈ [0, a]): передний/задний профили x ∈ [a, W − a] и боковые x ∈ [0, a] / [W − a, W] на всю глубину y ∈ [0, D] — кольцо; перемычек внутри нет (на фото видно пол).
 //   Верх (z ∈ [H − a, H]): боковые профили по глубине x ∈ [0, a] / [W − a, W], y ∈ [0, D]; штанга x ∈ [a, W − a], y ∈ [(D − a)/2, (D + a)/2] — соединяет середины боковых профилей.
 //   Передней/задней верхних перекладин нет (по фото: штанга одна). Всё сливается в ОДНО тело (fuseAll + simplify).
+// ПРОФИЛЬ a×b из единого списка (lib/params.js): a — размер в глубину (Y), b — размер по X. Все наружные грани вровень, поэтому сечение каждого элемента — a×b:
+//   стойки: x = b, y = a; элементы вдоль X (сечение YZ): y = a, z = b; элементы вдоль Y (сечение XZ): x = b, z = a (трубы повёрнуты, верх/низ вровень с полом/верхом).
+//   У квадратного профиля a = b — как раньше.
 import { box } from "../lib/model.js";
-import { SQUARES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dimAB } from "../render/dimhelpers.js";
 
 const controls = [range("H", "Высота", 500, 2200, 10, 1500), range("W", "Ширина", 300, 2000, 10, 800), range("D", "Глубина", 200, 1000, 10, 400),
-  profileCtl("25x25", "profile", "Профиль", SQUARES), colorCtl("черный")];
-const prof = (p) => findIn(SQUARES, p.profile);
+  profileCtl("25x25"), colorCtl("черный")];
+const prof = (p) => findIn(PROFILES, p.profile);
 export const spec = {
   id: "V004", type: "Рейл", category: "Рейлы", name: "Рейл В004", about: "Открытая вешалка для прихожей: каркас-параллелепипед со штангой наверху", controls,
   normalize(raw) { const { p, warnings } = baseNormalize(controls, raw); return { p, warnings }; },
   parts(p) {
-    const a = prof(p).a, { H, W, D } = p, yc0 = (D - a) / 2, yc1 = (D + a) / 2, out = [];
-    for (const [x0, x1] of [[0, a], [W - a, W]]) {
+    const { a, b } = prof(p), { H, W, D } = p, yc0 = (D - a) / 2, yc1 = (D + a) / 2, out = [];
+    for (const [x0, x1] of [[0, b], [W - b, W]]) {
       for (const [y0, y1] of [[0, a], [D - a, D]]) out.push(box(x0, x1, y0, y1, 0, H));      // 4 стойки
       out.push(box(x0, x1, a, D - a, 0, a), box(x0, x1, a, D - a, H - a, H));                  // нижний и верхний боковые профили (по глубине)
     }
-    out.push(box(a, W - a, 0, a, 0, a), box(a, W - a, D - a, D, 0, a));                       // нижние передний и задний
-    out.push(box(a, W - a, yc0, yc1, H - a, H));                                                // штанга
+    out.push(box(b, W - b, 0, a, 0, b), box(b, W - b, D - a, D, 0, b));                       // нижние передний и задний
+    out.push(box(b, W - b, yc0, yc1, H - b, H));                                                // штанга
     return out;
   },
   /** метраж: 4 стойки + нижнее кольцо + 2 верхних боковых + штанга */
-  profileLength(p) { const a = prof(p).a, { H, W, D } = p; return 4 * H + 2 * (W - 2 * a) + 4 * (D - 2 * a) + (W - 2 * a); },
+  profileLength(p) { const { a, b } = prof(p), { H, W, D } = p; return 4 * H + 2 * (W - 2 * b) + 4 * (D - 2 * a) + (W - 2 * b); },
   expectBBox: (p) => [p.W, p.D, p.H],
   view: { az: 35, el: 16 }, layout: "forms", auto: true,
   dims(p, k = 1) {

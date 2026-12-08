@@ -1,21 +1,21 @@
 // Parameter helpers shared by all article models (pure JS, browser + Node): controls, clamping, profiles/strips, feasibility.
 import { innerPolygon } from "./model.js";
 
-/** rectangular tube sections a×b: a = size in depth (Y), b = size in the plane of the frame (the "thickness" of the member) */
-export const PROFILES = [["40x20", 40, 20], ["50x25", 50, 25], ["40x40", 40, 40], ["60x30", 60, 30], ["80x40", 80, 40]]
-  .map(([id, a, b]) => ({ id, a, b, label: `${a}×${b}` }));
-/** sections offered on the site for the full table base Н114 (30х30 … 80х80): a = depth (along the table length), b = size in the plane of the leg frame */
-export const PROFILES_BASE = [["30x30", 30, 30], ["40x20", 40, 20], ["40x40", 40, 40], ["50x25", 50, 25], ["50x50", 50, 50], ["60x30", 60, 30], ["60x60", 60, 60], ["80x40", 80, 40], ["80x80", 80, 80]]
-  .map(([id, a, b]) => ({ id, a, b, label: `${a}×${b}` }));
+// ---- ЕДИНЫЙ список профилей (труба a×b) для всех артикулов вкладок «Ножки» и «Столы» — единственный источник правды ----
+// Порядок в выпадающем списке: сначала «Прямоугольный», потом «Квадратный». a — размер в глубину (+Y), b — размер в плоскости рамы (толщина элемента);
+// у прямоугольных a > b (например 80×40: 80 в глубину, 40 в плоскости рамы).
+export const PROFILE_GROUPS = [
+  { label: "Прямоугольный", sizes: [[40, 20], [50, 25], [60, 30], [80, 40]] },
+  { label: "Квадратный", sizes: [[15, 15], [20, 20], [25, 25], [30, 30], [40, 40], [50, 50], [60, 60]] },
+];
+export const PROFILES = PROFILE_GROUPS.flatMap(({ label: group, sizes }) => sizes.map(([a, b]) => ({ id: `${a}x${b}`, a, b, label: `${a}×${b}`, group })));
 /** steel strips w×t: w = width (depth), t = thickness */
 export const STRIPS = [["60x6", 60, 6], ["80x6", 80, 6], ["80x8", 80, 8]].map(([id, a, b]) => ({ id, a, b, label: `${a}×${b}` }));
-/** square sections for the table base */
-export const SQUARES = [20, 25, 30, 40, 50].map((a) => ({ id: `${a}x${a}`, a, b: a, label: `${a}×${a}` }));
 export const COLORS = ["черный", "белый", "лофт", "серый", "графит", "RAL 9001 cream", "RAL 7016", "RAL 9005"];
 
 // ---- control descriptors (plain data: sent to the UI) ----
 export const range = (key, label, min, max, step, def, unit = "мм") => ({ type: "range", key, label, min, max, step, def, unit });
-export const select = (key, label, list, def) => ({ type: "select", key, label, def, options: list.map(({ id, label }) => ({ value: id, label })) });
+export const select = (key, label, list, def) => ({ type: "select", key, label, def, options: list.map(({ id, label, group }) => (group ? { value: id, label, optgroup: group } : { value: id, label })) });
 export const profileCtl = (def, key = "profile", label = "Профиль", list = PROFILES) => select(key, label, list, def);
 export const stripCtl = (def, key = "strip", label = "Полоса") => select(key, label, STRIPS, def);
 export const colorCtl = (def) => ({ type: "text", key: "color", label: "Цвет", def, suggestions: COLORS });

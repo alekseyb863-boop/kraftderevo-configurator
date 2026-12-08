@@ -7,12 +7,15 @@
 //
 // Высоты передней и средней планок на сайте не указаны. По фронтальному фото карточки, с поправкой
 // на перспективу, они ложатся на 730 и 800 мм при задней 850.
+// ПРОФИЛЬ a×b из единого списка (lib/params.js): a — размер в глубину (Y), b — размер по X. Все наружные грани вровень, поэтому сечение каждого элемента — a×b:
+//   стойки: x = b, y = a; элементы вдоль X (сечение YZ): y = a, z = b; элементы вдоль Y (сечение XZ): x = b, z = a (трубы повёрнуты, верх/низ вровень с полом/верхом).
+//   У квадратного профиля a = b — как раньше.
 import { box } from "../lib/model.js";
-import { SQUARES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dimAB } from "../render/dimhelpers.js";
 
 const controls = [
-  profileCtl("20x20", "profile", "Профиль", SQUARES),
+  profileCtl("20x20"),
   range("W", "Ширина", 300, 1200, 10, 500),
   range("D", "Глубина", 160, 800, 10, 260),
   range("H", "Высота задней планки", 600, 1600, 10, 850),
@@ -20,7 +23,7 @@ const controls = [
   range("H1", "Высота передней планки", 300, 1400, 10, 730),
   colorCtl("черный"),
 ];
-const prof = (p) => findIn(SQUARES, p.profile);
+const prof = (p) => findIn(PROFILES, p.profile);
 
 /** y начала стойки: 0 перед, середина глубины, зад. Середина центрирует профиль. */
 export function stations(D, a) {
@@ -33,8 +36,8 @@ export const spec = {
   controls,
   normalize(raw) {
     const { p, warnings } = baseNormalize(controls, raw);
-    const a = prof(p).a;
-    const gap = a + 10;
+    const { a, b } = prof(p);
+    const gap = b + 10;
     if (p.H2 > p.H - gap) {
       const n = p.H - gap;
       warnings.push(`«Высота средней планки»: ${p.H2} → ${n} мм (ниже задней на зазор профиля).`);
@@ -50,7 +53,7 @@ export const spec = {
       warnings.push(`«Глубина»: ${p.D} → ${minD} мм (три профиля ${a} мм с зазором).`);
       p.D = minD;
     }
-    const minW = 2 * a + 80;
+    const minW = 2 * b + 80;
     if (p.W < minW) {
       warnings.push(`«Ширина»: ${p.W} → ${minW} мм (перекладина короче двух стоек).`);
       p.W = minW;
@@ -58,23 +61,23 @@ export const spec = {
     return { p, warnings };
   },
   parts(p) {
-    const a = prof(p).a, { H, H2, H1, W, D } = p;
+    const { a, b } = prof(p), { H, H2, H1, W, D } = p;
     const ys = stations(D, a);
     const heights = [H1, H2, H];
     const out = [
-      box(a, W - a, 0, a, 0, a),
-      box(a, W - a, D - a, D, 0, a),
-      box(0, a, a, D - a, 0, a),
-      box(W - a, W, a, D - a, 0, a),
+      box(b, W - b, 0, a, 0, b),
+      box(b, W - b, D - a, D, 0, b),
+      box(0, b, a, D - a, 0, a),
+      box(W - b, W, a, D - a, 0, a),
     ];
     for (let i = 0; i < 3; i++) {
       const y0 = ys[i], y1 = y0 + a, top = heights[i];
-      out.push(box(0, a, y0, y1, 0, top), box(W - a, W, y0, y1, 0, top), box(a, W - a, y0, y1, top - a, top));
+      out.push(box(0, b, y0, y1, 0, top), box(W - b, W, y0, y1, 0, top), box(b, W - b, y0, y1, top - b, top));
     }
     return out;
   },
   /** метраж: нижнее кольцо + 6 стоек (средние стоят на боковых профилях) + 3 перекладины */
-  profileLength(p) { const a = prof(p).a, { H, H2, H1, W, D } = p; return 2 * (W - 2 * a) + 2 * (D - 2 * a) + 2 * H1 + 2 * (H2 - a) + 2 * H + 3 * (W - 2 * a); },
+  profileLength(p) { const { a, b } = prof(p), { H, H2, H1, W, D } = p; return 2 * (W - 2 * b) + 2 * (D - 2 * a) + 2 * H1 + 2 * (H2 - b) + 2 * H + 3 * (W - 2 * b); },
   expectBBox: (p) => [p.W, p.D, p.H],
   view: { az: 35, el: 16 }, layout: "forms", auto: true,
   dims(p, k = 1) {

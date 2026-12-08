@@ -229,7 +229,7 @@ function controlRow(c) {
   } else if (c.type === "select") {
     row.className = "row sel";
     const unit = c.unit ?? "мм";
-    row.innerHTML = `<span>${c.label}</span><select aria-label="${c.label}">${c.options.map((o) => `<option value="${o.value}">${o.label}${unit ? " " + unit : ""}</option>`).join("")}</select>`;
+    row.innerHTML = `<span>${c.label}</span><select aria-label="${c.label}">${optionsHtml(c.options, unit)}</select>`;
     const s = row.querySelector("select"); s.value = values[c.key];
     s.onchange = () => { values[c.key] = s.value; if (c.auto) manual.add(c.key); refreshThumbs(); applyAuto(); applyDepends(); refreshSelects(); if (c.key === "species") maybeSwitchTableBase(); syncAll = true; request(0); };
   } else if (c.type === "swatch") {
@@ -308,6 +308,18 @@ function applyDepends() {
     if (row.__showIf) row.hidden = !Object.entries(row.__showIf).every(([k, v]) => values[k] === v);
   }
 }
+/** <option>-ы выпадающего списка; пункты с o.optgroup собираются в <optgroup label="…"> (подпись видна, не выбирается), порядок групп — как в списке */
+function optionsHtml(options, unit) {
+  const opt = (o) => `<option value="${o.value}">${o.label}${unit ? " " + unit : ""}</option>`;
+  if (!options.some((o) => o.optgroup)) return options.map(opt).join("");
+  const out = []; let cur = null;
+  for (const o of options) {
+    if (!o.optgroup) { cur = null; out.push(opt(o)); continue; }
+    if (!cur || cur.label !== o.optgroup) { cur = { label: o.optgroup, items: [] }; out.push(cur); }
+    cur.items.push(opt(o));
+  }
+  return out.map((x) => (typeof x === "string" ? x : `<optgroup label="${x.label}">${x.items.join("")}</optgroup>`)).join("");
+}
 /** видимость пунктов <select> с c.groupBy: пункт без group — для всех материалов; иначе только своя группа. Недоступное значение -> groupDef/def */
 function optionInGroup(o, g) {
   if (Array.isArray(o.groups)) return o.groups.includes(g);
@@ -325,7 +337,7 @@ function refreshSelects() {
     const allowed = c.options.filter((o) => optionInGroup(o, g));
     if (!allowed.some((o) => o.value === String(values[c.key]))) values[c.key] = (c.groupDef && c.groupDef[g]) || c.def;
     const sel = row.querySelector("select");
-    sel.innerHTML = allowed.map((o) => `<option value="${o.value}">${o.label}${unit ? " " + unit : ""}</option>`).join("");
+    sel.innerHTML = optionsHtml(allowed, unit);
     sel.value = values[c.key];
   }
 }

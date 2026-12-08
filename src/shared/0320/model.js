@@ -8,19 +8,19 @@
 // Профили выбираются отдельно: «Профиль подстолья» (ножки, a×b) и «Профиль царг» (верхние балки, ra×rb).
 // Царги: профиль лёжа (ширина по Y = ra, высота по Z = rb), верх вровень с ножками, x ∈ [a, L − a], y ∈ [S, S + ra] и [WT − S − ra, WT − S].
 // Ограничения: WB ≤ WT; трапеция должна вмещать профиль (frameFeasible); S ≤ ⌊(WT − 2·ra − GAP_MIN)/2⌋ (зазор между верхними балками ≥ 20 мм).
-import { PROFILES_BASE, range, profileCtl, colorCtl, findIn, baseNormalize, frameFeasible, relax } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, findIn, baseNormalize, frameFeasible, relax } from "../lib/params.js";
 import { box, free, frame } from "../lib/model.js";
 import { dim, dimAB } from "../render/dimhelpers.js";
 import { frameMembers, sum } from "../lib/length.js";
 import { Irect, Arect, portalK, closedFrameK, fem2d, swayFromK } from "../lib/sway.js";
 
 export const GAP_MIN = 20;
-const prof = (p) => findIn(PROFILES_BASE, p.profile);
-const rprof = (p) => findIn(PROFILES_BASE, p.railProfile);
+const prof = (p) => findIn(PROFILES, p.profile);
+const rprof = (p) => findIn(PROFILES, p.railProfile);
 export const maxOffset = (W, a) => Math.floor((W - 2 * a - GAP_MIN) / 2);
 const controls = [range("L", "Длина", 600, 3000, 10, 1600), range("WT", "Ширина верха", 200, 1000, 10, 800), range("WB", "Ширина низа", 150, 1000, 10, 500),
-  range("H", "Высота", 300, 1100, 10, 710), range("S", "Отступ от края", 0, 460, 5, 100), profileCtl("60x30", "profile", "Профиль подстолья", PROFILES_BASE),
-  profileCtl("60x30", "railProfile", "Профиль царг", PROFILES_BASE), colorCtl("черный")];
+  range("H", "Высота", 300, 1100, 10, 710), range("S", "Отступ от края", 0, 460, 5, 100), profileCtl("60x30", "profile", "Профиль подстолья", PROFILES),
+  profileCtl("60x30", "railProfile", "Профиль царг", PROFILES), colorCtl("черный")];
 /** наружный контур ножки в плоскости (ширина, высота), против часовой: низ, правая стойка, верх, левая стойка */
 const outer = (p) => { const d = (p.WT - p.WB) / 2; return [[d, 0], [d + p.WB, 0], [p.WT, p.H], [0, p.H]]; };
 

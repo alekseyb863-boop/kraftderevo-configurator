@@ -19,14 +19,13 @@
 // Ориентация: если D > W, расчёт для (D, W) и вся сборка поворачивается на 90° вокруг оси Z (derive().swap).
 // Параметры: W, D, H (габарит коробки) и профиль a×b. Выходы: B, α, φ, L, T, точки контакта.
 import { prism, bisect } from "../lib/model.js";
-import { range, profileCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dim, dimAB } from "../render/dimhelpers.js";
 import { Irect, Arect, portalK, closedFrameK, fem2d, swayFromK } from "../lib/sway.js";
 
 const D2R = Math.PI / 180, MIN_LEN = 8;
 /** сечения a × b: a = размер ИЗ плоскости галочки (толщина), b = ширина бруска В плоскости галочки */
-export const PROFILES = [["40x20", 40, 20], ["50x25", 50, 25], ["40x40", 40, 40], ["60x30", 60, 30], ["60x40", 60, 40], ["80x40", 80, 40]].map(([id, a, b]) => ({ id, a, b, label: `${a}×${b}` }));
-const controls = [range("W", "Длина", 200, 2500, 1, 1150), range("D", "Ширина", 200, 2500, 1, 1250), range("H", "Высота", 150, 1200, 1, 450), profileCtl("40x20", "profile", "Профиль", PROFILES)];
+const controls = [range("W", "Длина", 200, 2500, 1, 1150), range("D", "Ширина", 200, 2500, 1, 1250), range("H", "Высота", 150, 1200, 1, 450), profileCtl("40x20")];
 const prof = (p) => findIn(PROFILES, p.profile);
 
 /** (W, D, H, a, b) -> derived geometry or { error } */

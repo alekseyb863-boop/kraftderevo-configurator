@@ -14,20 +14,20 @@
 //   lower «Нижняя царга» — задняя нижняя продольная труба (боковые нижние перемычки остаются); без неё задняя рама — портал (в «Раскачке»).
 import * as R from "replicad";
 import { box } from "../lib/model.js";
-import { range, profileCtl, colorCtl, checkCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, checkCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dimAB } from "../render/dimhelpers.js";
 import { Irect, Arect, portalK, closedFrameK, fem2d, swayFromK } from "../lib/sway.js";
 
 /** прямоугольная труба: a — большая сторона (30), b — малая (15) */
-const RECTS = [["20x10", 20, 10], ["30x15", 30, 15], ["40x20", 40, 20], ["50x25", 50, 25]].map(([id, a, b]) => ({ id, a, b, label: `${a}×${b}` }));
-const FOOT_H = 10, FOOT_R = 10;                        // регулятор высоты Ø20×10
+const FOOT_H = 10, FOOT_R = 10;                        // регулятор высоты Ø20×10 (у профиля уже 20 мм — Ø равен его большей стороне)
+const footR = (w) => Math.min(FOOT_R, w / 2);
 const PAD_L = 50, PAD_W = 20, PAD_T = 4;               // площадка для крепления
 
 const controls = [
   range("L", "Длина", 400, 2000, 1, 888),
   range("D", "Ширина", 200, 1000, 1, 418),
   range("H", "Высота", 300, 1200, 1, 620),
-  profileCtl("30x15", "profile", "Профиль", RECTS),
+  profileCtl("40x20"),
   colorCtl("черный"),
   checkCtl("pads", "Площадки", true),
   checkCtl("feet", "Регуляторы высоты", true),
@@ -35,7 +35,7 @@ const controls = [
 ];
 /** низ рамы: на регуляторах или прямо на полу */
 const z0of = (p) => (p.feet ? FOOT_H : 0);
-const prof = (p) => findIn(RECTS, p.profile);
+const prof = (p) => findIn(PROFILES, p.profile);
 /** положения площадок: [x0,x1] на длинных сторонах и [y0,y1] на коротких */
 function pads(p) {
   const { a: w } = prof(p), { L, D } = p, gap = (L - 2 * w - 2 * PAD_L) / 3, midY = D / 2;
@@ -72,8 +72,9 @@ export const spec = {
       for (const [x0, x1] of xs) out.push(box(x0, x1, w, w + PAD_W, H - PAD_T, H), box(x0, x1, D - w - PAD_W, D - w, H - PAD_T, H));
       out.push(box(w, w + PAD_W, ys[0], ys[1], H - PAD_T, H), box(L - w - PAD_W, L - w, ys[0], ys[1], H - PAD_T, H));
     }
-    if (p.feet) for (const [cx, cy] of [[w / 2, FOOT_R], [L - w / 2, FOOT_R], [w / 2, D - FOOT_R], [L - w / 2, D - FOOT_R]])
-      out.push(R.makeCylinder(FOOT_R, FOOT_H, [cx, cy, 0], [0, 0, 1]));      // регуляторы высоты
+    const fr = footR(w);
+    if (p.feet) for (const [cx, cy] of [[w / 2, fr], [L - w / 2, fr], [w / 2, D - fr], [L - w / 2, D - fr]])
+      out.push(R.makeCylinder(fr, FOOT_H, [cx, cy, 0], [0, 0, 1]));      // регуляторы высоты
     return out;
   },
   /** раскачка вдоль длины (lib/sway.js): передняя рама — портал (ножки + верхняя труба, шарнир на регуляторах), задняя — замкнутая (есть нижняя труба);

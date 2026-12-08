@@ -3,17 +3,16 @@
 // Блок «Дополнительно»: N доп. балок поперёк (между длинными царгами), верх вровень с рамкой, равные промежутки между торцевыми царгами.
 // PREVIEW (не чертёж заказа): без номера заказа и без центрального текста.
 import { box } from "../lib/model.js";
-import { SQUARES, PROFILES, range, profileCtl, colorCtl, intCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, intCtl, findIn, baseNormalize } from "../lib/params.js";
 import { dim } from "../render/dimhelpers.js";
 import { Irect, Arect, portalK, closedFrameK, fem2d, swayFromK } from "../lib/sway.js";
 
 // профили: квадратные + прямоугольные a×b (60×30 …). Ножки: a — вдоль длины стола (X), b — вдоль ширины (Y).
 // Верхняя рамка и доп. балки лежат плашмя: b — по высоте, a — по ширине; верх вровень с ножками, снаружи вровень с ножками.
 // Для квадратных a = b — геометрия прежняя.
-const PROFS = [...SQUARES, ...PROFILES.filter((x) => x.a !== x.b)];
-const prof = (p) => findIn(PROFS, p.profile);
+const prof = (p) => findIn(PROFILES, p.profile);
 const controls = [range("L", "Длина", 600, 2400, 10, 1200), range("D", "Ширина", 400, 1200, 10, 700), range("H", "Высота", 300, 1100, 10, 710),
-  profileCtl("40x40", "profile", "Профиль", PROFS), colorCtl("черный"),
+  profileCtl("40x40", "profile", "Профиль"), colorCtl("черный"),
   { ...intCtl("nBeams", "Кол-во доп. балок", 0, 5, 0), extra: true }];
 /** x-интервалы доп. балок шириной B: внутренняя длина между торцевыми царгами (ширина B) L−2B делится на N+1 равных промежутков */
 const beamXs = (L, B, n) => { const g = (L - 2 * B - n * B) / (n + 1); return Array.from({ length: n }, (_, i) => { const a = -L / 2 + B + (i + 1) * g + i * B; return [a, a + B]; }); };

@@ -21,7 +21,7 @@
 //   Для умолчаний W = 710, профиль 60×30: s_max = ⌊(710 − 120 − 20)/2⌋ = 285 мм.
 //   «Ширина» W ≥ 2·a_max + GAP_MIN (для профиля 80 → 180): минимум W = 200, поэтому s_max ≥ 0 при любом профиле из списка.
 // Всё сливается в ОДНО тело (fuseAll + simplify → без швов): внешние углы общие, ничего не выступает, внутренние грани по одной линии.
-import { PROFILES_BASE, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
+import { PROFILES, range, profileCtl, colorCtl, findIn, baseNormalize } from "../lib/params.js";
 import { box, free } from "../lib/model.js";
 import { legFrame } from "../H031/model.js";
 import { dim } from "../render/dimhelpers.js";
@@ -29,11 +29,11 @@ import { frameMembers, stripLen, dist3, sum } from "../lib/length.js";
 import { Irect, Arect, portalK, closedFrameK, fem2d, swayFromK } from "../lib/sway.js";
 
 export const GAP_MIN = 20;
-const prof = (p) => findIn(PROFILES_BASE, p.profile);
+const prof = (p) => findIn(PROFILES, p.profile);
 /** max «Отступ от края» for the given width and profile */
 export const maxOffset = (W, a) => Math.floor((W - 2 * a - GAP_MIN) / 2);
 const controls = [range("L", "Длина", 600, 3000, 10, 1600), range("W", "Ширина", 200, 1000, 10, 710), range("H", "Высота", 300, 1100, 10, 710),
-  range("S", "Отступ от края", 0, 460, 5, 100), profileCtl("60x30", "profile", "Профиль", PROFILES_BASE), colorCtl("черный")];
+  range("S", "Отступ от края", 0, 460, 5, 100), profileCtl("60x30", "profile", "Профиль", PROFILES), colorCtl("черный")];
 
 export const spec = {
   id: "H114", type: "Подстолье", category: "Подстолья", name: "Подстолье Н114", about: "Подстолье целиком: 2 ножки Н031, нижняя балка по центру и 2 верхние балки", controls,
