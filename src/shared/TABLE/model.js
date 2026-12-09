@@ -24,6 +24,7 @@ import { spec as SHP3, PL as SHP3_ARM } from "../SHP3/model.js";
 import { spec as H114 } from "../H114/model.js";
 import { spec as H098 } from "../H098/model.js";
 import { spec as YOZH } from "../YOZH/model.js";
+import { spec as H099 } from "../H099/model.js";
 import { spec as KLASSIKA } from "../KLASSIKA/model.js";
 
 export const LEG_COLORS = [
@@ -47,6 +48,7 @@ const LEGS = [
   { leg: KLASSIKA, kind: "base", w: "WT", l: "L" },
   { leg: H098, kind: "base", w: "D", l: "L" },
   { leg: YOZH, kind: "base", w: "D", l: "W" },
+  { leg: H099, kind: "base", w: "WT", l: "L" },   // Н099: длина = длина столешницы − 2·отступ по длине, ширина верха = ширина столешницы − 2·отступ по ширине
 ];
 /** «Живой край» у слэба: умолчание отступов ножек — offW 100 / offL 200 мм (не запрет: вручную можно меньше; ручное значение интерфейс не трогает) */
 const LIVE_AUTO = (value) => ({ when: { species: "Слэб" }, any: ["edgeL", "edgeB", "edgeF", "edgeR"], value });
