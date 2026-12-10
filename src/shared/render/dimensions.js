@@ -22,13 +22,15 @@ export function buildDim(d, ctx) {
     return visibleIntervals(occ, sp, ep, dp, dq, t0, t1).map(([ta, tb]) => [lerp(from, to, (ta - t0) / (t1 - t0)), lerp(from, to, (tb - t0) / (t1 - t0))]); };
   const lineSvg = ([x, y], [x2, y2]) => `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x2)}" y2="${f(y2)}"/>`;
   const a = P2(...d.a), b = P2(...d.b), svg = [], ext = [], line = [], arrows = [], extMeta = [];
+  let eBest = null;                                                       // направление выносной: от точки на детали к размерной линии (ось, вдоль которой её потом тянут)
   for (const [si, [p, q]] of [[d.s0, d.a], [d.s1, d.b]].entries()) { // extension lines (computed in data units like the Python code)
     const s = P2(...p), e = P2(...q), v = sub(e, s), L = norm(v);
     if (L < 1e-6) continue;
     const u = mul(v, 1 / L);
     const s2 = toPx(add(s, mul(u, style.extGap(L, scale)))), e2 = toPx(add(e, mul(u, style.extOver(scale))));
     ext.push([s2, e2]);
-    const tip = toPx(e);
+    const tip = toPx(e), origin = toPx(s), dx = tip[0] - origin[0], dy = tip[1] - origin[1], Ld = Math.hypot(dx, dy);
+    if (Ld > 0.5 && (!eBest || Ld > eBest.l)) eBest = { x: dx / Ld, y: dy / Ld, l: Ld };
     extMeta.push([s2[0], s2[1], Math.hypot(e2[0] - tip[0], e2[1] - tip[1]), si]); // якорь (у детали), вылет за кончик, сторона 0=a / 1=b
     const t0 = style.extGap(L, scale) / L, t1 = 1 + style.extOver(scale) / L;
     for (const [pa, pb] of pieces(p, q, t0, t1, s2, e2)) svg.push(lineSvg(pa, pb));
@@ -68,6 +70,7 @@ export function buildDim(d, ctx) {
   const c = (ang * Math.PI) / 180, cs = Math.cos(c), sn = Math.sin(c);
   const poly = [[-boxW / 2, -boxH / 2], [boxW / 2, -boxH / 2], [boxW / 2, boxH / 2], [-boxW / 2, boxH / 2]]
     .map(([x, y]) => [mid[0] + x * cs - y * sn, mid[1] + x * sn + y * cs]);
-  const drag = Ln > 1e-6 ? { u: [u[0], u[1]], n: [nv[0], nv[1]], a: A, b: B, ext: extMeta } : null;
+  const eVec = eBest ? [eBest.x, eBest.y] : [nv[0], nv[1]];             // нет выносной — запасной вариант: экранная нормаль размерной линии
+  const drag = Ln > 1e-6 ? { u: [u[0], u[1]], n: [nv[0], nv[1]], e: eVec, a: A, b: B, ext: extMeta } : null;
   return { svg, labelSvg, kind: "linear", drag, ext, line, arrows, label: { poly, text: d.text }, ends: [A, B] };
 }
