@@ -119,7 +119,7 @@ export async function drawModel(article, raw, opts = {}, cache = null) {
       if (cache && !cache.slab) cache.slab = new Map();
       split = { top: pieces[0], rest: pieces.slice(1), topKey: st.key, z0: st.z0, hlrTop: { ...common, dropEdges }, hlrRest: { ...common, ...(dropSharpIn ? { dropSharpIn } : {}) }, cache: cache ? cache.slab : null };
     }
-    const d = buildDrawing({ fills, textures, paint: S.paint ? S.paint(p, pieces || [solid]) : null, solid, view: S.view, layout: S.layout,
+    const d = buildDrawing({ fills, textures, paint: S.paint ? S.paint(p, pieces || [solid]) : null, solid, view: S.view, layout: S.layout, article: S.id,
       makeDims: (k) => [...S.dims(p, k), ...(opts.orderOn && S.orderDims ? S.orderDims(p, k) : [])], textLines,
       extra: S.extraLines ? S.extraLines(p) : [], marks: S.marks ? S.marks(p) : [], soft: !!S.softOverlap, hlr, projected, split });
     if (!projected) geo.proj = { key: projKey, val: d.projected };

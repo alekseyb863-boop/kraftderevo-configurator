@@ -13,7 +13,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1500, height: 950 }
   await page.goto(URL_ + "#H027-1"); await page.waitForSelector("#view svg", { timeout: 120000 });
   await page.waitForFunction(() => window.__configurator.last && window.__configurator.last.article === "H027-1" && !document.getElementById("dl-png").disabled, null, { timeout: 60000 });
   const btns = await page.$$eval(".buttons button", (b) => b.map((x) => x.textContent));
-  ok(JSON.stringify(btns) === JSON.stringify(["Скачать PNG", "Скачать PDF", "Скачать STL", "Сбросить"]), `${name}: кнопки: ${btns.join(" | ")}`);
+  ok(JSON.stringify(btns) === JSON.stringify(["Скачать PNG", "Скачать PDF", "Скачать STL", "Сбросить", "Сбросить размеры"]), `${name}: кнопки: ${btns.join(" | ")}`);
   const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.click("#dl-png")]);
   const file = `${OUT}/png_${name}_${d.suggestedFilename()}`; await d.saveAs(file);
   const buf = fs.readFileSync(file), w = buf.readUInt32BE(16), h = buf.readUInt32BE(20), W = await page.evaluate(() => window.__configurator.last.W), H = await page.evaluate(() => window.__configurator.last.H);
