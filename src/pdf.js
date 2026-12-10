@@ -3,7 +3,7 @@ import { jsPDF } from "jspdf";
 import { svg2pdf } from "svg2pdf.js";
 import { frameSvgString } from "./shared/render/frame.js";
 
-/** @param {string} svgString чертёж, @param {number} W ширина в px @param {number} H высота в px -> Blob PDF (страница по кадрированному чертежу, px*0.75 pt) */
+/** @param {string} svgString чертёж, @param {number} W ширина в px @param {number} H высота в px -> Blob PDF (страница по кадру чертежа, px*0.75 pt) */
 export async function svgToPdfBlob(svgString, W, H) {
   const framed = frameSvgString(svgString);
   const fw = framed.W || W, fh = framed.H || H;

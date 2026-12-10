@@ -4,13 +4,13 @@ import { svgToPngBlob } from "./png.js";
 import { zipStore } from "./zip.js";
 import { galkaLabel } from "./shared/H027-1/angle.js";
 import { createDimDrag } from "./shared/render/dimdrag.js";
-import { frameSvg } from "./shared/render/frame.js";
+import { frameSvg, pinFrameBase } from "./shared/render/frame.js";
 
 const $ = (id) => document.getElementById(id);
 const BASE = import.meta.env.BASE_URL;
 let articles = [], byId = {}, cur = null, values = {}, last = null, ready = false;
 const dimDrag = createDimDrag();
-/** viewBox по габариту содержимого; last.W/H — этот кадр (PNG/PDF берут ту же пропорцию). */
+/** Кадр: горизонталь исходного viewBox, вертикаль по содержимому. last.W/H — этот кадр (PNG/PDF берут ту же пропорцию). */
 function fitFrame() {
   const svg = $("view").querySelector("svg");
   if (!svg || !last) return;
@@ -449,6 +449,7 @@ function show(r, force, stale = false) {
   const occ = r.occ || null;
   delete r.occ;                                                              // грани только для обрезки при перетаскивании, не в объекте чертежа (тесты его сериализуют)
   last = r; $("view").innerHTML = r.svg; $("view").dataset.article = r.article;
+  pinFrameBase($("view").querySelector("svg"));                         // левое поле — до сдвига сохранённых размеров
   if (!r.error) dimDrag.mount($("view"), r.article, occ);
   fitFrame();
   if (stale) syncAll = syncAll || force; else syncControls(r.params, force);
@@ -487,6 +488,7 @@ $("reset-dims").onclick = () => {
   if (!cur || !last || last.article !== cur.id) return;
   dimDrag.reset(cur.id);
   $("view").innerHTML = last.svg; $("view").dataset.article = cur.id;
+  pinFrameBase($("view").querySelector("svg"));
   if (!last.error) dimDrag.mount($("view"), cur.id);
   fitFrame();
 };

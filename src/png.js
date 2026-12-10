@@ -1,5 +1,5 @@
 // PNG: чертёж (SVG целиком из контуров, текст — кривые, шрифты не нужны) -> canvas -> Blob PNG.  Без внешних библиотек; работает в мобильном Chrome/Safari.
-// Размер файла: высота 1280 px, ширина по пропорции кадра (viewBox по габариту содержимого с равными полями).
+// Размер файла: высота 1280 px, ширина по пропорции кадра (горизонталь исходного viewBox, вертикаль по содержимому).
 import { frameSvgString } from "./shared/render/frame.js";
 export const PNG_HEIGHT = 1280;
 export const pngSize = (W, H) => [Math.round((W * PNG_HEIGHT) / H), PNG_HEIGHT];

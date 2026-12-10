@@ -326,7 +326,8 @@ export function createDimDrag() {
       if (!drag || (ev && ev.pointerId !== drag.pointerId)) return;
       drag = null;
       view.classList.remove("dim-dragging");
-      // Кадр не двигаем во время жеста (иначе чертёж прыгает). На отпускании подгоняем viewBox, если размер ушёл за край.
+      // Кадр не двигаем во время жеста (иначе чертёж прыгает). На отпускании — вертикаль заново,
+      // горизонталь только если размер вышел за исходный кадр (тогда симметрично).
       frameSvg(svg);
       persist();
       view.dispatchEvent(new CustomEvent("drawingframe", { bubbles: true }));
