@@ -88,7 +88,7 @@ export const release = (m) => { if (m && m.geo) { const g = m.geo; m.geo = null;
 /** простой чертёж-заглушка с текстом ошибки (без тела), чтобы UI показал сообщение и не оставил старый чертёж */
 function errorSvg(msg) {
   const t = String(msg).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400" viewBox="0 0 1600 400"><rect width="1600" height="400" fill="#fff"/><text x="80" y="200" font-size="36" font-family="DejaVu Sans, Arial, sans-serif" fill="#b00000">${t}</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400" viewBox="0 0 1600 400"><rect id="bg" width="1600" height="400" fill="#fff"/><text x="80" y="200" font-size="36" font-family="DejaVu Sans, Arial, sans-serif" fill="#b00000">${t}</text></svg>`;
 }
 const solidInfo = (chk) => ({ solids: chk.solids, valid: chk.occValid, watertight: chk.watertight, bboxOK: chk.bboxOK, ok: chk.ok, full: chk.full !== false });
 

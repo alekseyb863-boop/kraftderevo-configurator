@@ -52,8 +52,8 @@ button.tile[aria-checked=true] { background: #1d6fd1; color: #fff; border-color:
 .warnings li { background: #fff4e0; border: 1px solid #f0d199; border-radius: 5px; padding: 4px 8px; margin: 4px 0; }
 .warnings li.err { background: #fdeaea; border-color: #e8b4b4; color: #b00000; font-size: 13.5px; }
 .info { color: #666; font-size: 12px; margin: 8px 0 0; } .info.err { color: #c00; } [hidden] { display: none !important; }
-#view { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px; position: sticky; top: 8px; height: calc(100vh - 80px); min-height: 420px; display: flex; justify-content: center; }
-#view svg { height: 100%; width: auto; max-width: 100%; }
+#view { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px; position: sticky; top: 8px; height: auto; min-height: 0; justify-self: center; width: min(100%, calc((100vh - 110px) * var(--aw, 6) / var(--ah, 7))); max-width: 100%; }
+#view svg { width: 100%; height: auto; display: block; overflow: visible; }
 #view.dim-dragging { touch-action: none; }
 #view svg #dim-cover, #view svg #dim-cover * { pointer-events: none; }
 #view svg g.dim, #view svg g.dim *, #view svg #dim-labels .dim-label, #view svg #dim-labels .dim-label * { cursor: move; touch-action: none; }
@@ -78,7 +78,7 @@ details.acc[open] > summary { background: #1d6fd1; color: #fff; } details.acc[op
 .sw span { display: block; max-width: 100%; overflow-wrap: anywhere; }
 .sw[hidden] { display: none; }
 .sw:hover { border-color: #1d6fd1; } .sw[aria-checked=true] { border-color: #1d6fd1; box-shadow: 0 0 0 2px #1d6fd1 inset; background: #eaf2fd; }
-@media (max-width: 900px) { body.tab-tops #view { height: auto; min-height: 0; } body.tab-tops #view svg { width: 100%; height: auto; } header { flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px; } .status { flex-basis: 100%; font-size: 13px; overflow-wrap: anywhere; } main { padding: 8px; } main { grid-template-columns: 1fr; } #view { position: static; height: 80vh; } }
+@media (max-width: 900px) { header { flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px; } .status { flex-basis: 100%; font-size: 13px; overflow-wrap: anywhere; } main { padding: 8px; } main { grid-template-columns: 1fr; } #view { position: static; height: auto; min-height: 0; } }
 /* «Живой край»: заголовок + 4 галочки в сетке 2×2 (подпись справа от галочки) */
 .row.checks { grid-template-columns: 112px 1fr; align-items: start; }
 .checks-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }

@@ -3,6 +3,7 @@
 // вдоль направления своих выносных (они только удлиняются), подпись — вдоль линии, дуга — радиусом.
 // Сдвинутые линии заново обрезаются гранями модели (те же visibleIntervals, что и на чертеже по умолчанию).
 import { covered, visibleIntervals } from "./occlude.js";
+import { frameSvg } from "./frame.js";
 const STORE = "kraftderevo.dimOffsets.v2";
 const STORE_V1 = "kraftderevo.dimOffsets";
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -325,7 +326,10 @@ export function createDimDrag() {
       if (!drag || (ev && ev.pointerId !== drag.pointerId)) return;
       drag = null;
       view.classList.remove("dim-dragging");
+      // Кадр не двигаем во время жеста (иначе чертёж прыгает). На отпускании подгоняем viewBox, если размер ушёл за край.
+      frameSvg(svg);
       persist();
+      view.dispatchEvent(new CustomEvent("drawingframe", { bubbles: true }));
     };
     svg.addEventListener("pointerdown", (ev) => {
       const label = ev.target.closest?.("g.dim-label[data-dim]");

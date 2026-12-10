@@ -4,11 +4,24 @@ import { svgToPngBlob } from "./png.js";
 import { zipStore } from "./zip.js";
 import { galkaLabel } from "./shared/H027-1/angle.js";
 import { createDimDrag } from "./shared/render/dimdrag.js";
+import { frameSvg } from "./shared/render/frame.js";
 
 const $ = (id) => document.getElementById(id);
 const BASE = import.meta.env.BASE_URL;
 let articles = [], byId = {}, cur = null, values = {}, last = null, ready = false;
 const dimDrag = createDimDrag();
+/** viewBox по габариту содержимого; last.W/H — этот кадр (PNG/PDF берут ту же пропорцию). */
+function fitFrame() {
+  const svg = $("view").querySelector("svg");
+  if (!svg || !last) return;
+  const framed = frameSvg(svg);
+  if (framed) {
+    last.W = framed.W; last.H = framed.H;
+    $("view").style.setProperty("--aw", framed.W);
+    $("view").style.setProperty("--ah", framed.H);
+  }
+}
+$("view").addEventListener("drawingframe", () => fitFrame());
 let manual = new Set();                                                      // поля с auto, изменённые вручную (их умолчание больше не подставляется)
 let reqId = 0, inflight = null, dirty = false, timer = 0, syncAll = false;
 const pending = new Map();
@@ -437,6 +450,7 @@ function show(r, force, stale = false) {
   delete r.occ;                                                              // грани только для обрезки при перетаскивании, не в объекте чертежа (тесты его сериализуют)
   last = r; $("view").innerHTML = r.svg; $("view").dataset.article = r.article;
   if (!r.error) dimDrag.mount($("view"), r.article, occ);
+  fitFrame();
   if (stale) syncAll = syncAll || force; else syncControls(r.params, force);
   $("warnings").innerHTML = r.warnings.map((w) => `<li${r.error && w === r.error ? ' class="err"' : ""}>${w}</li>`).join("");
   showChecks(r);
@@ -463,7 +477,7 @@ function showChecks(r) {
   $("info").hidden = !(r.error || !s.ok);
 }
 const setButtons = (on) => { for (const id of ["dl-png", "dl-pdf", "dl-stl", "reset-dims"]) $(id).disabled = !on; };
-function drawingSvg() { return last && dimDrag.isCustom($("view")) ? dimDrag.serialize($("view")) : last?.svg; }
+function drawingSvg() { return $("view").querySelector("svg") ? dimDrag.serialize($("view")) : (last?.svg || ""); }
 
 // ---------- скачивание ----------
 /** имя файла: при галочке «№ заказа» и непустом номере — сам номер (недопустимые в именах файлов символы / \ : * ? " < > | → «_»), иначе — обычное имя */
@@ -474,6 +488,7 @@ $("reset-dims").onclick = () => {
   dimDrag.reset(cur.id);
   $("view").innerHTML = last.svg; $("view").dataset.article = cur.id;
   if (!last.error) dimDrag.mount($("view"), cur.id);
+  fitFrame();
 };
 $("dl-png").onclick = async () => { if (!last) return; setStatus("PNG…", "busy"); try { save(await svgToPngBlob(drawingSvg(), last.W, last.H), fileBase(last.name) + ".png"); setStatus("PNG готов"); } catch (e) { setStatus("PNG: " + e.message, "err"); console.error(e); } };
 // jsPDF + svg2pdf (+ html2canvas, DOMPurify) — отдельный чанк, грузится только при первом экспорте в PDF
