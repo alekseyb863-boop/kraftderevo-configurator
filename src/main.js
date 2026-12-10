@@ -433,8 +433,10 @@ async function pump() {
   finally { inflight = null; if (dirty) request(0); }
 }
 function show(r, force, stale = false) {
+  const occ = r.occ || null;
+  delete r.occ;                                                              // грани только для обрезки при перетаскивании, не в объекте чертежа (тесты его сериализуют)
   last = r; $("view").innerHTML = r.svg; $("view").dataset.article = r.article;
-  if (!r.error) dimDrag.mount($("view"), r.article);
+  if (!r.error) dimDrag.mount($("view"), r.article, occ);
   if (stale) syncAll = syncAll || force; else syncControls(r.params, force);
   $("warnings").innerHTML = r.warnings.map((w) => `<li${r.error && w === r.error ? ' class="err"' : ""}>${w}</li>`).join("");
   showChecks(r);
@@ -495,4 +497,4 @@ $("dl-stl").onclick = async () => {
   } catch (e) { setStatus("STL: " + e.message, "err"); }
 };
 setButtons(false);
-window.__configurator = { get last() { return last; }, get values() { return values; }, crash: (mode) => call({ type: "__crash", mode }) };   // для автотестов (crash: проверка перезапуска воркера)
+window.__configurator = { get last() { return last; }, get values() { return values; }, get occ() { return dimDrag.occ(); }, get drawingSvg() { return drawingSvg(); }, crash: (mode) => call({ type: "__crash", mode }) };   // для автотестов (crash: проверка перезапуска воркера)

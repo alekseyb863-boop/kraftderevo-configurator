@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "sync": "node scripts/sync-shared.mjs",
     "sweep": "SHARED=src/shared node test/sweep.mjs",
-    "test": "node test/e2e.mjs && node test/e2e_H027-1.mjs && node test/e2e_H114.mjs && node test/e2e_rails.mjs && node test/e2e_png.mjs && node test/e2e_yozh.mjs && node test/holes.mjs && node test/e2e_tumba.mjs && node test/cache.mjs && node test/e2e_restart.mjs && node test/e2e_dimdrag.mjs"
+    "test": "node test/e2e.mjs && node test/e2e_H027-1.mjs && node test/e2e_H114.mjs && node test/e2e_rails.mjs && node test/e2e_png.mjs && node test/e2e_yozh.mjs && node test/holes.mjs && node test/e2e_tumba.mjs && node test/cache.mjs && node test/e2e_restart.mjs && node test/e2e_dimdrag.mjs && node test/e2e_occ.mjs"
   },
   "license": "ISC",
   "dependencies": {

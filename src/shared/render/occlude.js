@@ -63,6 +63,22 @@ export function visibleIntervals(occ, s, e, ds, de, t0 = 0, t1 = 1, eps = 1) {
   return out;
 }
 
+/** Точка (экран, мм, y вверх) закрыта гранью ближе к зрителю, чем depth. Тот же допуск, что у visibleIntervals. */
+export function covered(occ, p, depth, eps = 1) {
+  if (!occ) return false;
+  for (const T of occ.tris) {
+    if (p[0] < T.bb[0] || p[0] > T.bb[2] || p[1] < T.bb[1] || p[1] > T.bb[3]) continue;
+    const [a, b, c] = T.p, [da, db, dc] = T.d;
+    const lam = (qx, qy, ax, ay, bx, by) => ((bx - ax) * (qy - ay) - (by - ay) * (qx - ax)) / T.det;
+    const l0 = lam(p[0], p[1], b[0], b[1], c[0], c[1]);
+    const l1 = lam(p[0], p[1], c[0], c[1], a[0], a[1]);
+    const l2 = lam(p[0], p[1], a[0], a[1], b[0], b[1]);
+    if (l0 < -1e-9 || l1 < -1e-9 || l2 < -1e-9) continue;
+    if (l0 * da + l1 * db + l2 * dc > depth + eps) return true;
+  }
+  return false;
+}
+
 /** части полилиний вне экранной области, закрытой треугольниками occ (без учёта глубины: occ целиком ближе к зрителю, чем эти линии) */
 export function clipOutside(lines, occ) {
   const out = [];

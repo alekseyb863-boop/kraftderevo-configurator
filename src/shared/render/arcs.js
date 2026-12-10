@@ -10,7 +10,7 @@ const f = (v) => +v.toFixed(2);
 export const arcPts = (d, P2) => [...d.pts.map((q) => P2(...q)), P2(...d.at)];
 
 export function buildArc(d, ctx) {
-  const { P2, toPx, style } = ctx, svg = [], line = [];
+  const { P2, toPx, style, occ } = ctx, svg = [], line = [];
   const px = d.pts.map((q) => toPx(P2(...q)));
   for (let i = 0; i < px.length - 1; i++) line.push([px[i], px[i + 1]]);
   svg.push(`<polyline points="${px.map((p) => f(p[0]) + "," + f(p[1])).join(" ")}" fill="none"/>`);
@@ -43,6 +43,12 @@ export function buildArc(d, ctx) {
   const C3 = d.center || d.pts[Math.floor(d.pts.length / 2)], C = toPx(P2(...C3));
   const mid = px[Math.floor(px.length / 2)], rv = [mid[0] - C[0], mid[1] - C[1]], rad = Math.hypot(rv[0], rv[1]) || 1;
   const drag = { c: C, r: rad, mx: rv[0] / rad, my: rv[1] / rad, pts: px, arrows: arrowPts, lead: leadPts };
+  if (occ && d.pts.length) {
+    const n4 = (v) => +(+v).toFixed(4);
+    const Cmm = P2(...C3), cd = occ.depth(C3), Amm = P2(...d.at), ad = occ.depth(d.at);
+    const body = d.pts.map((q) => { const m = P2(...q); return [m[0], m[1], occ.depth(q)].map(n4).join(","); }).join(" ");
+    drag.aclip = [Cmm[0], Cmm[1], cd, Amm[0], Amm[1], ad].map(n4).join(",") + "|" + body;
+  }
   return { svg, labelSvg, leadSvg, kind: "arc", drag, ext: [], line, arrows, label: { poly, text: d.text }, ends: [px[0], px[px.length - 1]], overGeom: !!d.overGeom };
 }
 
