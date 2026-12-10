@@ -69,8 +69,28 @@ export const LAYOUTS = {
 
 const score = (r) => r.hdrVsLines + r.hdrVsDimSegs + r.hdrVsLabels + r.labelVsGeom + r.labelVsOtherDims + r.labelVsLabel + r.hdrVsHdr + r.outside.length;
 const f2 = (v) => +v.toFixed(2);
+const n2 = (v) => +(+v).toFixed(2);
+const pair = (p) => n2(p[0]) + "," + n2(p[1]);
+const chain = (pts) => pts.map(pair).join(" ");
 
-export function svgString({ W, H, style, geom, built, header, extra = [], marks = [], fillsSvg = "" }) {
+/** Группа одного размера: id стабилен (артикул + порядок). Линии и подпись в том же порядке, что и раньше — обёртка не меняет картинку. */
+function dimMarkup(b, i, article) {
+  const id = `dim-${article || "x"}-${i}`;
+  const label = (b.labelSvg || "").replaceAll("%%ID%%", id);
+  if ((b.kind !== "linear" && b.kind !== "arc") || !b.drag) {
+    return `<g id="${id}" class="dim-leader" data-kind="${b.kind || "leader"}" data-i="${i}"><g class="dim-geom">${b.svg.join("\n")}</g></g>`;
+  }
+  const d = b.drag;
+  if (b.kind === "arc") {
+    const arrows = d.arrows?.length ? ` data-arrows="${d.arrows.map(chain).join(";")}"` : "";
+    const lead = d.lead ? ` data-lead="${chain(d.lead)}"` : "";
+    return `<g id="${id}" class="dim dim-arc" data-kind="arc" data-i="${i}" data-cx="${n2(d.c[0])}" data-cy="${n2(d.c[1])}" data-r="${n2(d.r)}" data-mx="${n2(d.mx)}" data-my="${n2(d.my)}" data-pts="${chain(d.pts)}"${arrows}${lead}><g class="dim-geom">${b.svg.join("\n")}</g>${label}${b.leadSvg || ""}</g>`;
+  }
+  const ext = d.ext?.length ? ` data-ext="${d.ext.map((e) => e.map(n2).join(",")).join(";")}"` : "";
+  return `<g id="${id}" class="dim dim-linear" data-kind="linear" data-i="${i}" data-ux="${n2(d.u[0])}" data-uy="${n2(d.u[1])}" data-nx="${n2(d.n[0])}" data-ny="${n2(d.n[1])}" data-a="${pair(d.a)}" data-b="${pair(d.b)}"${ext}><g class="dim-geom">${b.svg.join("\n")}</g>${label}</g>`;
+}
+
+export function svgString({ W, H, style, geom, built, header, extra = [], marks = [], fillsSvg = "", article = "" }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="#fff"/>
@@ -84,8 +104,10 @@ ${extra.length ? `  <g id="box" fill="none" stroke="#000" stroke-width="${f2(pt(
     ${marks.map((pl) => `<polyline points="${pl.map((p) => f2(p[0]) + "," + f2(p[1])).join(" ")}"/>`).join("\n    ")}
   </g>
 ` : ""}  <g id="dimensions" fill="#000" stroke="#000" stroke-width="${f2(style.dimLW)}" stroke-linecap="butt">
-    ${built.flatMap((b) => b.svg).join("\n    ")}
+    ${built.map((b, i) => dimMarkup(b, i, article)).join("\n    ")}
   </g>
+  <g id="dim-cover" pointer-events="none"></g>
+  <g id="dim-labels" fill="#000" stroke="none"></g>
   <g id="info" fill="#000" stroke="none">
     ${textSvg(header)}
   </g>
@@ -182,7 +204,7 @@ export function projectView(solid, view, hlr = null, split = null) {
 }
 
 /** view: готовая проекция из projectView (иначе строится здесь) */
-export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = true, margin = 8, extra = [], marks = [], soft = false, hlr = null, fills = [], textures = {}, paint = null, projected = null, split = null }) {
+export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = true, margin = 8, extra = [], marks = [], soft = false, hlr = null, fills = [], textures = {}, paint = null, projected = null, split = null, article = "" }) {
   const pv = projected || projectView(solid, view, hlr, split), proj = pv.proj;
   const mesh = pv.mesh;                                                     // сетка исходного тела — для проверки тела (pipeline.fullCheck)
   const attempt = (layoutName, k, shrink, search) => {
@@ -260,7 +282,7 @@ export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = 
   // подписи на модели, на шапке, за краем страницы — по-прежнему ошибка
   const c0 = best.check, softOk = soft && !c0.ok && !c0.hdrVsLines && !c0.hdrVsDimSegs && !c0.hdrVsLabels && !c0.hdrVsHdr && !c0.labelVsGeom && !c0.outside.length && !c0.violatingLines.length;
   if (softOk) best.check = { ...c0, ok: true, soft: true, softConflicts: c0.labelVsLabel + c0.labelVsOtherDims };
-  const svg = svgString({ ...best, fillsSvg: (paint ? paintSvg(paint, proj.P2, proj.N, best.toPx) : "") + (fills.length ? texturesSvg(fills, textures, proj.P2, proj.N, best.toPx) : "") });
+  const svg = svgString({ ...best, article, fillsSvg: (paint ? paintSvg(paint, proj.P2, proj.N, best.toPx) : "") + (fills.length ? texturesSvg(fills, textures, proj.P2, proj.N, best.toPx) : "") });
   return { svg, mesh, projected: pv, W: best.W, H: best.H, toPx: best.toPx, P2: proj.P2, N: proj.N, check: best.check, projection: proj.checks, header: best.header,
     adjust: { attempts: n, layout: best.layoutName, offsetK: best.k, shrink: best.shrink, labelShifts: best.shifts.map(f2) } };
 }

@@ -21,13 +21,15 @@ export function buildDim(d, ctx) {
   const pieces = (p3, q3, t0, t1, from, to) => { const sp = P2(...p3), ep = P2(...q3), dp = occ ? occ.depth(p3) : 0, dq = occ ? occ.depth(q3) : 0;
     return visibleIntervals(occ, sp, ep, dp, dq, t0, t1).map(([ta, tb]) => [lerp(from, to, (ta - t0) / (t1 - t0)), lerp(from, to, (tb - t0) / (t1 - t0))]); };
   const lineSvg = ([x, y], [x2, y2]) => `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x2)}" y2="${f(y2)}"/>`;
-  const a = P2(...d.a), b = P2(...d.b), svg = [], ext = [], line = [], arrows = [];
-  for (const [p, q] of [[d.s0, d.a], [d.s1, d.b]]) {                 // extension lines (computed in data units like the Python code)
+  const a = P2(...d.a), b = P2(...d.b), svg = [], ext = [], line = [], arrows = [], extMeta = [];
+  for (const [si, [p, q]] of [[d.s0, d.a], [d.s1, d.b]].entries()) { // extension lines (computed in data units like the Python code)
     const s = P2(...p), e = P2(...q), v = sub(e, s), L = norm(v);
     if (L < 1e-6) continue;
     const u = mul(v, 1 / L);
     const s2 = toPx(add(s, mul(u, style.extGap(L, scale)))), e2 = toPx(add(e, mul(u, style.extOver(scale))));
     ext.push([s2, e2]);
+    const tip = toPx(e);
+    extMeta.push([s2[0], s2[1], Math.hypot(e2[0] - tip[0], e2[1] - tip[1]), si]); // якорь (у детали), вылет за кончик, сторона 0=a / 1=b
     const t0 = style.extGap(L, scale) / L, t1 = 1 + style.extOver(scale) / L;
     for (const [pa, pb] of pieces(p, q, t0, t1, s2, e2)) svg.push(lineSvg(pa, pb));
   }
@@ -60,9 +62,12 @@ export function buildDim(d, ctx) {
   const cy = (lb.top - lb.bottom) / 2;                                    // box centre is (top-bottom)/2 above the baseline
   const tw = lb.width, base = cy;                                         // baseline offset from centre (y down: +)
   const pathD = textPathD(d.text, -tw / 2, base, size, false);
-  svg.push(`<g class="dim-label" data-text="${d.text}" transform="translate(${f(mid[0])} ${f(mid[1])}) rotate(${f(ang)})"><rect x="${f(-boxW / 2)}" y="${f(-boxH / 2)}" width="${f(boxW)}" height="${f(boxH)}" fill="#fff" stroke="none"/><path d="${pathD}" stroke="none"/></g>`);
+  const t0 = `translate(${f(mid[0])} ${f(mid[1])}) rotate(${f(ang)})`;
+  // %%ID%% подставляет drawing.js (артикул + порядковый номер). Подпись — сосед группы линий, чтобы порядок закраски совпал с прежним.
+  const labelSvg = `<g id="%%ID%%-label" class="dim-label" data-dim="%%ID%%" data-text="${d.text}" data-ox="${f(mid[0])}" data-oy="${f(mid[1])}" data-rot="${f(ang)}" data-t0="${t0}" transform="${t0}"><rect x="${f(-boxW / 2)}" y="${f(-boxH / 2)}" width="${f(boxW)}" height="${f(boxH)}" fill="#fff" stroke="none"/><path d="${pathD}" stroke="none"/></g>`;
   const c = (ang * Math.PI) / 180, cs = Math.cos(c), sn = Math.sin(c);
   const poly = [[-boxW / 2, -boxH / 2], [boxW / 2, -boxH / 2], [boxW / 2, boxH / 2], [-boxW / 2, boxH / 2]]
     .map(([x, y]) => [mid[0] + x * cs - y * sn, mid[1] + x * sn + y * cs]);
-  return { svg, ext, line, arrows, label: { poly, text: d.text }, ends: [A, B] };
+  const drag = Ln > 1e-6 ? { u: [u[0], u[1]], n: [nv[0], nv[1]], a: A, b: B, ext: extMeta } : null;
+  return { svg, labelSvg, kind: "linear", drag, ext, line, arrows, label: { poly, text: d.text }, ends: [A, B] };
 }

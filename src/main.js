@@ -3,10 +3,12 @@
 import { svgToPngBlob } from "./png.js";
 import { zipStore } from "./zip.js";
 import { galkaLabel } from "./shared/H027-1/angle.js";
+import { createDimDrag } from "./shared/render/dimdrag.js";
 
 const $ = (id) => document.getElementById(id);
 const BASE = import.meta.env.BASE_URL;
 let articles = [], byId = {}, cur = null, values = {}, last = null, ready = false;
+const dimDrag = createDimDrag();
 let manual = new Set();                                                      // поля с auto, изменённые вручную (их умолчание больше не подставляется)
 let reqId = 0, inflight = null, dirty = false, timer = 0, syncAll = false;
 const pending = new Map();
@@ -432,6 +434,7 @@ async function pump() {
 }
 function show(r, force, stale = false) {
   last = r; $("view").innerHTML = r.svg; $("view").dataset.article = r.article;
+  if (!r.error) dimDrag.mount($("view"), r.article);
   if (stale) syncAll = syncAll || force; else syncControls(r.params, force);
   $("warnings").innerHTML = r.warnings.map((w) => `<li${r.error && w === r.error ? ' class="err"' : ""}>${w}</li>`).join("");
   showChecks(r);
@@ -457,17 +460,24 @@ function showChecks(r) {
   $("info").textContent = r.error || (s.ok ? "" : "Не удалось построить корректное тело для этих параметров — измените размеры или профиль.");
   $("info").hidden = !(r.error || !s.ok);
 }
-const setButtons = (on) => { for (const id of ["dl-png", "dl-pdf", "dl-stl"]) $(id).disabled = !on; };
+const setButtons = (on) => { for (const id of ["dl-png", "dl-pdf", "dl-stl", "reset-dims"]) $(id).disabled = !on; };
+function drawingSvg() { return last && dimDrag.isCustom($("view")) ? dimDrag.serialize($("view")) : last?.svg; }
 
 // ---------- скачивание ----------
 /** имя файла: при галочке «№ заказа» и непустом номере — сам номер (недопустимые в именах файлов символы / \ : * ? " < > | → «_»), иначе — обычное имя */
 function fileBase(def) { const v = $("order-no").value.trim(); return $("show-order").checked && v ? v.replace(/[\/\\:*?"<>|]/g, "_") : def; }
 function save(blob, name) { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-$("dl-png").onclick = async () => { if (!last) return; setStatus("PNG…", "busy"); try { save(await svgToPngBlob(last.svg, last.W, last.H), fileBase(last.name) + ".png"); setStatus("PNG готов"); } catch (e) { setStatus("PNG: " + e.message, "err"); console.error(e); } };
+$("reset-dims").onclick = () => {
+  if (!cur || !last || last.article !== cur.id) return;
+  dimDrag.reset(cur.id);
+  $("view").innerHTML = last.svg; $("view").dataset.article = cur.id;
+  if (!last.error) dimDrag.mount($("view"), cur.id);
+};
+$("dl-png").onclick = async () => { if (!last) return; setStatus("PNG…", "busy"); try { save(await svgToPngBlob(drawingSvg(), last.W, last.H), fileBase(last.name) + ".png"); setStatus("PNG готов"); } catch (e) { setStatus("PNG: " + e.message, "err"); console.error(e); } };
 // jsPDF + svg2pdf (+ html2canvas, DOMPurify) — отдельный чанк, грузится только при первом экспорте в PDF
 let pdfModule = null;
 const loadPdf = () => (pdfModule ||= import("./pdf.js").catch((e) => { pdfModule = null; throw new Error("не загрузился модуль PDF: " + e.message); }));
-$("dl-pdf").onclick = async () => { if (!last) return; setStatus("PDF…", "busy"); try { const r = last, { svgToPdfBlob } = await loadPdf(); save(await svgToPdfBlob(r.svg, r.W, r.H), fileBase(r.name) + ".pdf"); setStatus("PDF готов"); } catch (e) { setStatus("PDF: " + e.message, "err"); console.error(e); } };
+$("dl-pdf").onclick = async () => { if (!last) return; setStatus("PDF…", "busy"); try { const r = last, { svgToPdfBlob } = await loadPdf(); save(await svgToPdfBlob(drawingSvg(), r.W, r.H), fileBase(r.name) + ".pdf"); setStatus("PDF готов"); } catch (e) { setStatus("PDF: " + e.message, "err"); console.error(e); } };
 $("dl-stl").onclick = async () => {
   if (!last) return; setStatus("STL…", "busy");
   try {

@@ -54,6 +54,10 @@ button.tile[aria-checked=true] { background: #1d6fd1; color: #fff; border-color:
 .info { color: #666; font-size: 12px; margin: 8px 0 0; } .info.err { color: #c00; } [hidden] { display: none !important; }
 #view { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px; position: sticky; top: 8px; height: calc(100vh - 80px); min-height: 420px; display: flex; justify-content: center; }
 #view svg { height: 100%; width: auto; max-width: 100%; }
+#view.dim-dragging { touch-action: none; }
+#view svg #dim-cover, #view svg #dim-cover * { pointer-events: none; }
+#view svg g.dim, #view svg g.dim *, #view svg #dim-labels .dim-label, #view svg #dim-labels .dim-label * { cursor: move; touch-action: none; }
+#view svg .dim-hit { fill: none; stroke: transparent; stroke-width: 28px; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: stroke; }
 .tabs { display: flex; gap: 4px; margin: 14px 0 0; border-bottom: 2px solid #1d6fd1; }
 .tabs .tab { flex: 1 1 0; padding: 9px 6px; border-radius: 6px 6px 0 0; background: #eef2f7; color: #335; font-weight: 600; font-size: 14px; border: 1px solid #d4dce7; border-bottom: 0; }
 .tabs .tab:hover { background: #dfe8f5; } .tabs .tab[aria-selected=true] { background: #1d6fd1; color: #fff; border-color: #1d6fd1; }

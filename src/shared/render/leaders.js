@@ -45,5 +45,5 @@ export function buildLeader(d, ctx) {
   svg.push(`<g class="dim-label" data-text="${d.text}"><path d="${textPathD(d.text, x0, baseline, size, false)}" stroke="none"/></g>`);
   const r = { x0: x0 - padp, x1: x0 + lb.width + padp, y0: baseline - lb.top - padp, y1: baseline + lb.bottom + padp };
   const poly = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
-  return { svg, ext: [], line, arrows, label: { poly, text: d.text }, ends: [T, E, S] };
+  return { svg, kind: "leader", ext: [], line, arrows, label: { poly, text: d.text }, ends: [T, E, S] };
 }
