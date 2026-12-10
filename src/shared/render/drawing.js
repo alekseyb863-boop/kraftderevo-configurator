@@ -87,7 +87,8 @@ function dimMarkup(b, i, article) {
     return `<g id="${id}" class="dim dim-arc" data-kind="arc" data-i="${i}" data-cx="${n2(d.c[0])}" data-cy="${n2(d.c[1])}" data-r="${n2(d.r)}" data-mx="${n2(d.mx)}" data-my="${n2(d.my)}" data-pts="${chain(d.pts)}"${arrows}${lead}><g class="dim-geom">${b.svg.join("\n")}</g>${label}${b.leadSvg || ""}</g>`;
   }
   const ext = d.ext?.length ? ` data-ext="${d.ext.map((e) => e.map(n2).join(",")).join(";")}"` : "";
-  return `<g id="${id}" class="dim dim-linear" data-kind="linear" data-i="${i}" data-ux="${n2(d.u[0])}" data-uy="${n2(d.u[1])}" data-nx="${n2(d.n[0])}" data-ny="${n2(d.n[1])}" data-a="${pair(d.a)}" data-b="${pair(d.b)}"${ext}><g class="dim-geom">${b.svg.join("\n")}</g>${label}</g>`;
+  const n4 = (v) => +(+v).toFixed(4);
+  return `<g id="${id}" class="dim dim-linear" data-kind="linear" data-i="${i}" data-ux="${n2(d.u[0])}" data-uy="${n2(d.u[1])}" data-ex="${n4(d.e[0])}" data-ey="${n4(d.e[1])}" data-a="${pair(d.a)}" data-b="${pair(d.b)}"${ext}><g class="dim-geom">${b.svg.join("\n")}</g>${label}</g>`;
 }
 
 export function svgString({ W, H, style, geom, built, header, extra = [], marks = [], fillsSvg = "", article = "" }) {

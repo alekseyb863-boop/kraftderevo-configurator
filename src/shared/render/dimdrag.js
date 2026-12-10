@@ -1,7 +1,8 @@
 // Перетаскивание размеров по уже построенному SVG. Трёхмерная модель не пересчитывается.
-// Смещения — дельты от положения по умолчанию (пиксели viewBox): линейный размер сдвигается
-// только по нормали к измеряемому направлению, подпись — вдоль линии, дуга — радиусом.
-const STORE = "kraftderevo.dimOffsets";
+// Смещения — дельты от положения по умолчанию (пиксели viewBox): линейный размер скользит
+// вдоль направления своих выносных (они только удлиняются), подпись — вдоль линии, дуга — радиусом.
+const STORE = "kraftderevo.dimOffsets.v2";
+const STORE_V1 = "kraftderevo.dimOffsets";
 const SVGNS = "http://www.w3.org/2000/svg";
 const PT = 100 / 72;
 const HL = 0.4 * PT * 14, HW = 0.2 * PT * 14;   // стрелка как в dimensions.js
@@ -12,6 +13,7 @@ const pair = (x, y) => f(x) + "," + f(y);
 function unit2(x, y) { const L = Math.hypot(x, y) || 1; return [x / L, y / L]; }
 
 function load() {
+  try { localStorage.removeItem(STORE_V1); } catch { /* старый формат (экранная нормаль) не читаем */ }
   try {
     const v = JSON.parse(localStorage.getItem(STORE) || "{}");
     return v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -101,19 +103,27 @@ function restoreHits(g) {
   for (const h of g.querySelectorAll(":scope > .dim-hit")) if (h.dataset.pts0) h.setAttribute("points", h.dataset.pts0);
 }
 function scaleAbout(c, p, s) { return [c[0] + (p[0] - c[0]) * s, c[1] + (p[1] - c[1]) * s]; }
+function axis(g) {
+  const ex = +g.dataset.ex, ey = +g.dataset.ey;
+  if (Number.isFinite(ex) && Number.isFinite(ey) && Math.hypot(ex, ey) > 1e-6) return unit2(ex, ey);
+  return unit2(+g.dataset.nx || 0, +g.dataset.ny || -1);           // старый чертёж без data-e: экранная нормаль
+}
 
-function applyLinear(svg, g, off) {
-  const perp = off.perp || 0, along = off.along || 0;
-  const [ux, uy] = unit2(+g.dataset.ux, +g.dataset.uy), [nx, ny] = unit2(+g.dataset.nx, +g.dataset.ny);
+function applyLinear(svg, g, delta) {
+  const slide = delta.off || 0, along = delta.along || 0;
+  const [ux, uy] = unit2(+g.dataset.ux, +g.dataset.uy), [ex, ey] = axis(g);
   const a = g.dataset.a.split(",").map(Number), b = g.dataset.b.split(",").map(Number);
   const label = byId(svg, g.id + "-label");
-  const lineMoved = Math.abs(perp) >= EPS, labelMoved = lineMoved || Math.abs(along) >= EPS;
+  const lineMoved = Math.abs(slide) >= EPS, labelMoved = lineMoved || Math.abs(along) >= EPS;
   if (!lineMoved) { showGeom(g, true); restoreHits(g); }
   else {
-    const Ap = [a[0] + nx * perp, a[1] + ny * perp], Bp = [b[0] + nx * perp, b[1] + ny * perp];
+    const Ap = [a[0] + ex * slide, a[1] + ey * slide], Bp = [b[0] + ex * slide, b[1] + ey * slide];
     const live = liveOf(g), hits = [[Ap, Bp]];
     for (const e of parseExt(g.dataset.ext)) {
-      const tip = e.side === 0 ? Ap : Bp, end = extEnd([e.x, e.y], tip, e.over);
+      const tip0 = e.side === 0 ? a : b, dx = tip0[0] - e.x, dy = tip0[1] - e.y, L = Math.hypot(dx, dy) || 1;
+      const ux = dx / L, uy = dy / L;                                 // исходное направление этой выносной, не меняется
+      const grown = (e.side === 0 ? Ap[0] - a[0] : Bp[0] - b[0]) * ux + (e.side === 0 ? Ap[1] - a[1] : Bp[1] - b[1]) * uy;
+      const end = [e.x + ux * (L + grown + e.over), e.y + uy * (L + grown + e.over)];
       live.appendChild(el("line", { x1: f(e.x), y1: f(e.y), x2: f(end[0]), y2: f(end[1]) }));
       hits.push([[e.x, e.y], end]);
     }
@@ -123,7 +133,7 @@ function applyLinear(svg, g, off) {
   }
   if (label) {
     if (!labelMoved) label.setAttribute("transform", label.dataset.t0 || "");
-    else label.setAttribute("transform", `translate(${f(+label.dataset.ox + nx * perp + ux * along)} ${f(+label.dataset.oy + ny * perp + uy * along)}) rotate(${label.dataset.rot})`);
+    else label.setAttribute("transform", `translate(${f(+label.dataset.ox + ex * slide + ux * along)} ${f(+label.dataset.oy + ey * slide + uy * along)}) rotate(${label.dataset.rot})`);
   }
   if (lineMoved) g.dataset.moved = "line";
   else if (labelMoved) g.dataset.moved = "label";
@@ -204,10 +214,10 @@ function syncCover(svg) {
 function prune(o) {
   if (!o) return null;
   if (o.dr != null) return Math.abs(o.dr) < EPS ? null : { dr: f(o.dr) };
-  const perp = o.perp || 0, along = o.along || 0;
-  if (Math.abs(perp) < EPS && Math.abs(along) < EPS) return null;
+  const off = o.off || 0, along = o.along || 0;
+  if (Math.abs(off) < EPS && Math.abs(along) < EPS) return null;
   const out = {};
-  if (Math.abs(perp) >= EPS) out.perp = f(perp);
+  if (Math.abs(off) >= EPS) out.off = f(off);
   if (Math.abs(along) >= EPS) out.along = f(along);
   return out;
 }
@@ -255,8 +265,8 @@ export function createDimDrag() {
       const p = svgPoint(svg, ev), cur = (mem[article] && mem[article][g.dataset.i]) || {};
       drag = {
         pointerId: ev.pointerId, g, svg, article,
-        mode: g.dataset.kind === "arc" ? "radius" : (label ? "along" : "perp"),
-        x: p.x, y: p.y, base: { perp: cur.perp || 0, along: cur.along || 0, dr: cur.dr || 0 },
+        mode: g.dataset.kind === "arc" ? "radius" : (label ? "along" : "ext"),
+        x: p.x, y: p.y, base: { off: cur.off || 0, along: cur.along || 0, dr: cur.dr || 0 },
       };
       view.classList.add("dim-dragging");
     }, { passive: false });
@@ -271,11 +281,11 @@ export function createDimDrag() {
         next = prune(applyArc(drag.svg, g, { dr: drag.base.dr + dx * mx + dy * my }));
       }
       else {
-        const [ux, uy] = unit2(+g.dataset.ux, +g.dataset.uy), [nx, ny] = unit2(+g.dataset.nx, +g.dataset.ny);
-        const perp = drag.base.perp + (drag.mode === "perp" ? dx * nx + dy * ny : 0);
+        const [ux, uy] = unit2(+g.dataset.ux, +g.dataset.uy), [ex, ey] = axis(g);
+        const off = drag.base.off + (drag.mode === "ext" ? dx * ex + dy * ey : 0);
         const along = drag.base.along + (drag.mode === "along" ? dx * ux + dy * uy : 0);
-        applyLinear(drag.svg, g, { perp, along });
-        next = prune({ perp, along });
+        applyLinear(drag.svg, g, { off, along });
+        next = prune({ off, along });
       }
       if (next) slot[g.dataset.i] = next; else delete slot[g.dataset.i];
       syncCover(drag.svg);
