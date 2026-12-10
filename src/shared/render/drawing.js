@@ -96,7 +96,7 @@ function dimMarkup(b, i, article) {
 export function svgString({ W, H, style, geom, built, header, extra = [], marks = [], fillsSvg = "", article = "" }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <rect width="${W}" height="${H}" fill="#fff"/>
+  <rect id="bg" width="${W}" height="${H}" fill="#fff"/>
 ${fillsSvg}  <g id="geometry" fill="none" stroke="#000" stroke-width="${f2(style.geomLW)}" stroke-linecap="round" stroke-linejoin="round">
     ${geom.map((pl) => `<polyline points="${pl.map((p) => f2(p[0]) + "," + f2(p[1])).join(" ")}"/>`).join("\n    ")}
   </g>
