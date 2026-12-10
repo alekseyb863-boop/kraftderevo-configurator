@@ -21,7 +21,7 @@ export function buildDim(d, ctx) {
   const pieces = (p3, q3, t0, t1, from, to) => { const sp = P2(...p3), ep = P2(...q3), dp = occ ? occ.depth(p3) : 0, dq = occ ? occ.depth(q3) : 0;
     return visibleIntervals(occ, sp, ep, dp, dq, t0, t1).map(([ta, tb]) => [lerp(from, to, (ta - t0) / (t1 - t0)), lerp(from, to, (tb - t0) / (t1 - t0))]); };
   const lineSvg = ([x, y], [x2, y2]) => `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x2)}" y2="${f(y2)}"/>`;
-  const a = P2(...d.a), b = P2(...d.b), svg = [], ext = [], line = [], arrows = [], extMeta = [];
+  const a = P2(...d.a), b = P2(...d.b), svg = [], ext = [], line = [], arrows = [], extMeta = [], clipExt = [];
   let eBest = null;                                                       // направление выносной: от точки на детали к размерной линии (ось, вдоль которой её потом тянут)
   for (const [si, [p, q]] of [[d.s0, d.a], [d.s1, d.b]].entries()) { // extension lines (computed in data units like the Python code)
     const s = P2(...p), e = P2(...q), v = sub(e, s), L = norm(v);
@@ -30,7 +30,9 @@ export function buildDim(d, ctx) {
     const s2 = toPx(add(s, mul(u, style.extGap(L, scale)))), e2 = toPx(add(e, mul(u, style.extOver(scale))));
     ext.push([s2, e2]);
     const tip = toPx(e), origin = toPx(s), dx = tip[0] - origin[0], dy = tip[1] - origin[1], Ld = Math.hypot(dx, dy);
-    if (Ld > 0.5 && (!eBest || Ld > eBest.l)) eBest = { x: dx / Ld, y: dy / Ld, l: Ld };
+    const ds = occ ? occ.depth(p) : 0, de = occ ? occ.depth(q) : 0;
+    if (Ld > 0.5 && (!eBest || Ld > eBest.l)) eBest = { x: dx / Ld, y: dy / Ld, l: Ld, dD: (de - ds) / Ld };
+    if (occ) clipExt.push([s[0], s[1], e[0], e[1], ds, de, style.extGap(L, scale)]);
     extMeta.push([s2[0], s2[1], Math.hypot(e2[0] - tip[0], e2[1] - tip[1]), si]); // якорь (у детали), вылет за кончик, сторона 0=a / 1=b
     const t0 = style.extGap(L, scale) / L, t1 = 1 + style.extOver(scale) / L;
     for (const [pa, pb] of pieces(p, q, t0, t1, s2, e2)) svg.push(lineSvg(pa, pb));
@@ -72,5 +74,12 @@ export function buildDim(d, ctx) {
     .map(([x, y]) => [mid[0] + x * cs - y * sn, mid[1] + x * sn + y * cs]);
   const eVec = eBest ? [eBest.x, eBest.y] : [nv[0], nv[1]];             // нет выносной — запасной вариант: экранная нормаль размерной линии
   const drag = Ln > 1e-6 ? { u: [u[0], u[1]], n: [nv[0], nv[1]], e: eVec, a: A, b: B, ext: extMeta } : null;
+  // Сегменты в экранных мм и сдвиг на 1 px вдоль оси выносной — чтобы после перетаскивания заново вырезать скрытые части теми же гранями.
+  if (drag && occ) {
+    const n4 = (v) => +(+v).toFixed(4);
+    const dS = [eVec[0] / scale, -eVec[1] / scale], dD = eBest ? eBest.dD : 0;
+    const shaft = [a[0], a[1], b[0], b[1], occ.depth(d.a), occ.depth(d.b), (hl * 0.9) / Ln];
+    drag.clip = [dS[0], dS[1], dD].map(n4).join(",") + "|" + clipExt.map((r) => r.map(n4).join(",")).join(";") + "|" + shaft.map(n4).join(",");
+  }
   return { svg, labelSvg, kind: "linear", drag, ext, line, arrows, label: { poly, text: d.text }, ends: [A, B] };
 }

@@ -124,7 +124,7 @@ export async function drawModel(article, raw, opts = {}, cache = null) {
       extra: S.extraLines ? S.extraLines(p) : [], marks: S.marks ? S.marks(p) : [], soft: !!S.softOverlap, hlr, projected, split });
     if (!projected) geo.proj = { key: projKey, val: d.projected };
     if (d.mesh) geo.mesh = d.mesh;                                          // та же сетка — в полной проверке тела (если тело одно)
-    return { model, result: { type: "drawn", article: S.id, svg: d.svg, W: d.W, H: d.H, check: d.check, adjust: d.adjust, params: p, warnings,
+    return { model, result: { type: "drawn", article: S.id, svg: d.svg, W: d.W, H: d.H, check: d.check, adjust: d.adjust, params: p, warnings, occ: d.occ,
       bbox: chk.bbox, expectBBox: exp.map((v) => +v.toFixed(3)), solid: solidInfo(chk), name: sizeName(S, p), cached: !!model.cached, ms: Math.round(performance.now() - t0) } };
   } catch (e) { release(model); throw e; }
 }

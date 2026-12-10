@@ -1,6 +1,8 @@
 // Перетаскивание размеров по уже построенному SVG. Трёхмерная модель не пересчитывается.
 // Смещения — дельты от положения по умолчанию (пиксели viewBox): линейный размер скользит
 // вдоль направления своих выносных (они только удлиняются), подпись — вдоль линии, дуга — радиусом.
+// Сдвинутые линии заново обрезаются гранями модели (те же visibleIntervals, что и на чертеже по умолчанию).
+import { covered, visibleIntervals } from "./occlude.js";
 const STORE = "kraftderevo.dimOffsets.v2";
 const STORE_V1 = "kraftderevo.dimOffsets";
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -52,17 +54,16 @@ function el(name, attrs) {
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
   return n;
 }
+function arrowHead(parent, tip, dir) {
+  const base = [tip[0] + dir[0] * HL, tip[1] + dir[1] * HL], nv = [-dir[1], dir[0]];
+  const p1 = [base[0] + nv[0] * HW, base[1] + nv[1] * HW], p2 = [base[0] - nv[0] * HW, base[1] - nv[1] * HW];
+  parent.appendChild(el("polygon", { points: [tip, p1, p2].map((p) => pair(p[0], p[1])).join(" "), stroke: "none" }));
+}
 function arrows(parent, A, B) {
-  const dx = B[0] - A[0], dy = B[1] - A[1], Ln = Math.hypot(dx, dy) || 1;
-  const u = [dx / Ln, dy / Ln], nv = [-u[1], u[0]];
-  const A2 = [A[0] + u[0] * HL * 0.9, A[1] + u[1] * HL * 0.9];
-  const B2 = [B[0] - u[0] * HL * 0.9, B[1] - u[1] * HL * 0.9];
+  const dx = B[0] - A[0], dy = B[1] - A[1], Ln = Math.hypot(dx, dy) || 1, u = [dx / Ln, dy / Ln];
+  const A2 = [A[0] + u[0] * HL * 0.9, A[1] + u[1] * HL * 0.9], B2 = [B[0] - u[0] * HL * 0.9, B[1] - u[1] * HL * 0.9];
   parent.appendChild(el("line", { x1: f(A2[0]), y1: f(A2[1]), x2: f(B2[0]), y2: f(B2[1]) }));
-  for (const [tip, dir] of [[A, u], [B, [-u[0], -u[1]]]]) {
-    const base = [tip[0] + dir[0] * HL, tip[1] + dir[1] * HL];
-    const p1 = [base[0] + nv[0] * HW, base[1] + nv[1] * HW], p2 = [base[0] - nv[0] * HW, base[1] - nv[1] * HW];
-    parent.appendChild(el("polygon", { points: [tip, p1, p2].map((p) => pair(p[0], p[1])).join(" "), stroke: "none" }));
-  }
+  arrowHead(parent, A, u); arrowHead(parent, B, [-u[0], -u[1]]);
 }
 function showGeom(g, on) {
   const geom = g.querySelector(":scope > .dim-geom");
@@ -108,6 +109,41 @@ function axis(g) {
   if (Number.isFinite(ex) && Number.isFinite(ey) && Math.hypot(ex, ey) > 1e-6) return unit2(ex, ey);
   return unit2(+g.dataset.nx || 0, +g.dataset.ny || -1);           // старый чертёж без data-e: экранная нормаль
 }
+let scene = null;                                                  // грани модели текущего чертежа (экранные мм); не входит в SVG
+function toPxM(p) { return [(p[0] - scene.x0) * scene.scale, (scene.y1 - p[1]) * scene.scale]; }
+function lerp2(s, e, t) { return [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t]; }
+function parseClip(s) {
+  if (!s || !scene) return null;
+  const [head, ext, line] = s.split("|"), h = head.split(",").map(Number);
+  if (h.length < 3 || !line) return null;
+  const ln = line.split(",").map(Number);
+  return {
+    dS: [h[0], h[1]], dD: h[2],
+    ext: ext ? ext.split(";").filter(Boolean).map((seg) => { const n = seg.split(",").map(Number); return { s: [n[0], n[1]], e: [n[2], n[3]], ds: n[4], de: n[5], gap: n[6] }; }) : [],
+    line: { s: [ln[0], ln[1]], e: [ln[2], ln[3]], ds: ln[4], de: ln[5], inset: ln[6] },
+  };
+}
+function parseAclip(s) {
+  if (!s || !scene) return null;
+  const [head, body] = s.split("|"), h = head.split(",").map(Number);
+  if (h.length < 6 || !body) return null;
+  return { c: [h[0], h[1]], cd: h[2], at: [h[3], h[4]], ad: h[5], pts: body.trim().split(/\s+/).map((seg) => { const n = seg.split(",").map(Number); return { m: [n[0], n[1]], d: n[2] }; }) };
+}
+function drawClipped(parent, s, e, ds, de, t0, t1) {
+  let a = t0, b = t1;
+  if (!(b > a)) [a, b] = [b, a];
+  if (b - a < 1e-6) return;
+  for (const [ta, tb] of visibleIntervals(scene, s, e, ds, de, a, b)) {
+    if (tb - ta < 1e-4) continue;
+    const p = toPxM(lerp2(s, e, ta)), q = toPxM(lerp2(s, e, tb));
+    parent.appendChild(el("line", { x1: f(p[0]), y1: f(p[1]), x2: f(q[0]), y2: f(q[1]) }));
+  }
+}
+function hideLabel(label, on) {
+  if (!label) return;
+  if (on) label.style.display = "none";
+  else if (label.style.display) label.style.display = "";
+}
 
 function applyLinear(svg, g, delta) {
   const slide = delta.off || 0, along = delta.along || 0;
@@ -115,25 +151,47 @@ function applyLinear(svg, g, delta) {
   const a = g.dataset.a.split(",").map(Number), b = g.dataset.b.split(",").map(Number);
   const label = byId(svg, g.id + "-label");
   const lineMoved = Math.abs(slide) >= EPS, labelMoved = lineMoved || Math.abs(along) >= EPS;
+  const clip = lineMoved || labelMoved ? parseClip(g.dataset.clip) : null;
   if (!lineMoved) { showGeom(g, true); restoreHits(g); }
   else {
     const Ap = [a[0] + ex * slide, a[1] + ey * slide], Bp = [b[0] + ex * slide, b[1] + ey * slide];
-    const live = liveOf(g), hits = [[Ap, Bp]];
-    for (const e of parseExt(g.dataset.ext)) {
+    const live = liveOf(g), hits = [[Ap, Bp]], exts = parseExt(g.dataset.ext);
+    exts.forEach((e, i) => {
       const tip0 = e.side === 0 ? a : b, dx = tip0[0] - e.x, dy = tip0[1] - e.y, L = Math.hypot(dx, dy) || 1;
       const ux = dx / L, uy = dy / L;                                 // исходное направление этой выносной, не меняется
       const grown = (e.side === 0 ? Ap[0] - a[0] : Bp[0] - b[0]) * ux + (e.side === 0 ? Ap[1] - a[1] : Bp[1] - b[1]) * uy;
       const end = [e.x + ux * (L + grown + e.over), e.y + uy * (L + grown + e.over)];
-      live.appendChild(el("line", { x1: f(e.x), y1: f(e.y), x2: f(end[0]), y2: f(end[1]) }));
       hits.push([[e.x, e.y], end]);
+      const rec = clip && clip.ext[i];
+      if (!rec) { live.appendChild(el("line", { x1: f(e.x), y1: f(e.y), x2: f(end[0]), y2: f(end[1]) })); return; }
+      const L0 = Math.hypot(rec.e[0] - rec.s[0], rec.e[1] - rec.s[1]) || 1e-6, Ld = L0 * scene.scale;
+      const uAnchor = rec.gap / L0, uFar = 1 + (grown + e.over) / Ld;
+      drawClipped(live, rec.s, rec.e, rec.ds, rec.de, uAnchor, uFar);
+    });
+    if (!clip) arrows(live, Ap, Bp);
+    else {
+      const sh = clip.line, s = [sh.s[0] + slide * clip.dS[0], sh.s[1] + slide * clip.dS[1]];
+      const e = [sh.e[0] + slide * clip.dS[0], sh.e[1] + slide * clip.dS[1]];
+      const ds = sh.ds + slide * clip.dD, de = sh.de + slide * clip.dD;
+      drawClipped(live, s, e, ds, de, sh.inset, 1 - sh.inset);
+      const dir = unit2(Bp[0] - Ap[0], Bp[1] - Ap[1]);
+      if (!covered(scene, s, ds)) arrowHead(live, Ap, dir);
+      if (!covered(scene, e, de)) arrowHead(live, Bp, [-dir[0], -dir[1]]);
     }
-    arrows(live, Ap, Bp);
     showGeom(g, false);
     updateHits(g, hits);
   }
   if (label) {
     if (!labelMoved) label.setAttribute("transform", label.dataset.t0 || "");
     else label.setAttribute("transform", `translate(${f(+label.dataset.ox + ex * slide + ux * along)} ${f(+label.dataset.oy + ey * slide + uy * along)}) rotate(${label.dataset.rot})`);
+    const sh = clip && clip.line;
+    if (sh && labelMoved) {
+      const px = +label.dataset.ox + ex * slide + ux * along, py = +label.dataset.oy + ey * slide + uy * along;
+      const vx = b[0] - a[0], vy = b[1] - a[1], ln2 = vx * vx + vy * vy || 1;
+      const t = ((+label.dataset.ox - a[0]) * vx + (+label.dataset.oy - a[1]) * vy) / ln2 + along / Math.sqrt(ln2);
+      const depth = sh.ds + t * (sh.de - sh.ds) + slide * clip.dD;
+      hideLabel(label, covered(scene, [scene.x0 + px / scene.scale, scene.y1 - py / scene.scale], depth));
+    } else hideLabel(label, false);
   }
   if (lineMoved) g.dataset.moved = "line";
   else if (labelMoved) g.dataset.moved = "label";
@@ -155,16 +213,41 @@ function applyArc(svg, g, off) {
     showGeom(g, true); restoreHits(g);
     if (lead && lead.dataset.pts0) lead.setAttribute("points", lead.dataset.pts0);
     if (label) label.removeAttribute("transform");
+    hideLabel(label, false);
     delete g.dataset.moved;
     return { dr: 0 };
   }
   const s = (r + dr) / r, [mx, my] = unit2(+g.dataset.mx, +g.dataset.my);
   const pts = parseChain(g.dataset.pts).map((p) => scaleAbout(c, p, s));
-  const live = liveOf(g);
-  live.appendChild(el("polyline", { points: hitPoints(pts), fill: "none" }));
-  if (g.dataset.arrows) for (const poly of g.dataset.arrows.split(";")) {
-    const sp = parseChain(poly).map((p) => scaleAbout(c, p, s));
-    live.appendChild(el("polygon", { points: hitPoints(sp), stroke: "none" }));
+  const live = liveOf(g), ac = parseAclip(g.dataset.aclip);
+  if (!ac) live.appendChild(el("polyline", { points: hitPoints(pts), fill: "none" }));
+  else {
+    const mm = ac.pts.map((p) => ({ m: [ac.c[0] + (p.m[0] - ac.c[0]) * s, ac.c[1] + (p.m[1] - ac.c[1]) * s], d: ac.cd + (p.d - ac.cd) * s }));
+    let run = [];
+    const flush = () => { if (run.length >= 2) live.appendChild(el("polyline", { points: hitPoints(run), fill: "none" })); run = []; };
+    for (let i = 0; i < mm.length - 1; i++) {
+      const A = mm[i], B = mm[i + 1]; let cursor = 0;
+      for (const [ta, tb] of visibleIntervals(scene, A.m, B.m, A.d, B.d, 0, 1)) {
+        if (ta > cursor + 1e-3) flush();
+        const p = toPxM(lerp2(A.m, B.m, ta)), q = toPxM(lerp2(A.m, B.m, tb));
+        if (!run.length) run.push(p);
+        run.push(q);
+        cursor = tb;
+      }
+      if (cursor < 1 - 1e-3) flush();
+    }
+    flush();
+  }
+  if (g.dataset.arrows) {
+    const polys = g.dataset.arrows.split(";"), tips = ac ? [ac.pts[0], ac.pts[ac.pts.length - 1]] : [];
+    polys.forEach((poly, i) => {
+      if (ac && tips[i]) {
+        const tip = tips[i], m = [ac.c[0] + (tip.m[0] - ac.c[0]) * s, ac.c[1] + (tip.m[1] - ac.c[1]) * s], d = ac.cd + (tip.d - ac.cd) * s;
+        if (covered(scene, m, d)) return;
+      }
+      const sp = parseChain(poly).map((p) => scaleAbout(c, p, s));
+      live.appendChild(el("polygon", { points: hitPoints(sp), stroke: "none" }));
+    });
   }
   showGeom(g, false);
   updateHits(g, [pts]);
@@ -172,7 +255,13 @@ function applyArc(svg, g, off) {
     const [m, e] = parseChain(g.dataset.lead), ms = scaleAbout(c, m, s);
     lead.setAttribute("points", `${pair(ms[0], ms[1])} ${pair(e[0] + mx * dr, e[1] + my * dr)}`);
   }
-  if (label) label.setAttribute("transform", `translate(${f(mx * dr)} ${f(my * dr)})`);
+  if (label) {
+    label.setAttribute("transform", `translate(${f(mx * dr)} ${f(my * dr)})`);
+    if (ac) {
+      const mm = [ac.at[0] + mx * dr / scene.scale, ac.at[1] - my * dr / scene.scale];
+      hideLabel(label, covered(scene, mm, ac.ad));
+    }
+  }
   g.dataset.moved = "line";
   return { dr };
 }
@@ -183,31 +272,13 @@ function placeLabel(g, lab) {
   if (lead) g.insertBefore(lab, lead); else g.appendChild(lab);
 }
 function syncCover(svg) {
-  const cover = svg.querySelector("#dim-cover"), host = svg.querySelector("#dim-labels");
-  if (!cover || !host) return;
-  const bases = ["geometry", "box", "holes"].map((id) => svg.getElementById(id)).filter(Boolean);
-  const need = [...svg.querySelectorAll("g.dim")].some((g) => g.dataset.moved === "line");
-  if (!need) {
-    for (const src of bases) if (src.style.display) src.style.display = "";
-    for (const g of svg.querySelectorAll("g.dim")) {
-      const lab = byId(svg, g.id + "-label");
-      if (lab) placeLabel(g, lab);
-    }
-    cover.replaceChildren();
-    return;
-  }
-  // Клон линий модели поверх размеров — один раз. Исходные группы скрыты, иначе обводка рисуется дважды и темнеет.
-  if (!cover.childElementCount) for (const src of bases) {
-    const c = src.cloneNode(true);
-    c.removeAttribute("id");
-    c.setAttribute("pointer-events", "none");
-    c.querySelectorAll("*").forEach((n) => n.setAttribute("pointer-events", "none"));
-    cover.appendChild(c);
-  }
-  for (const src of bases) src.style.display = "none";
+  // Скрытые участки не рисуются (как на чертеже по умолчанию), линии модели остаются под видимыми размерами.
+  const cover = svg.querySelector("#dim-cover");
+  if (cover) cover.replaceChildren();
+  for (const src of ["geometry", "box", "holes"].map((id) => svg.getElementById(id)).filter(Boolean)) if (src.style.display) src.style.display = "";
   for (const g of svg.querySelectorAll("g.dim")) {
     const lab = byId(svg, g.id + "-label");
-    if (lab && lab.parentNode !== host) host.appendChild(lab);
+    if (lab) placeLabel(g, lab);
   }
 }
 
@@ -239,7 +310,8 @@ export function createDimDrag() {
     }
     syncCover(svg);
   }
-  function mount(view, article) {
+  function mount(view, article, nextOcc) {
+    if (arguments.length >= 3) scene = nextOcc || null;
     const was = drag;
     drag = null;
     view.classList.remove("dim-dragging");
@@ -305,5 +377,5 @@ export function createDimDrag() {
     clone.querySelectorAll("*").forEach((n) => { if (n.style.display === "none") n.remove(); });
     return new XMLSerializer().serializeToString(clone);
   }
-  return { mount, reset, isCustom, serialize };
+  return { mount, reset, isCustom, serialize, occ: () => scene };
 }

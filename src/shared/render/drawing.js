@@ -84,11 +84,13 @@ function dimMarkup(b, i, article) {
   if (b.kind === "arc") {
     const arrows = d.arrows?.length ? ` data-arrows="${d.arrows.map(chain).join(";")}"` : "";
     const lead = d.lead ? ` data-lead="${chain(d.lead)}"` : "";
-    return `<g id="${id}" class="dim dim-arc" data-kind="arc" data-i="${i}" data-cx="${n2(d.c[0])}" data-cy="${n2(d.c[1])}" data-r="${n2(d.r)}" data-mx="${n2(d.mx)}" data-my="${n2(d.my)}" data-pts="${chain(d.pts)}"${arrows}${lead}><g class="dim-geom">${b.svg.join("\n")}</g>${label}${b.leadSvg || ""}</g>`;
+    const aclip = d.aclip ? ` data-aclip="${d.aclip}"` : "";
+    return `<g id="${id}" class="dim dim-arc" data-kind="arc" data-i="${i}" data-cx="${n2(d.c[0])}" data-cy="${n2(d.c[1])}" data-r="${n2(d.r)}" data-mx="${n2(d.mx)}" data-my="${n2(d.my)}" data-pts="${chain(d.pts)}"${arrows}${lead}${aclip}><g class="dim-geom">${b.svg.join("\n")}</g>${label}${b.leadSvg || ""}</g>`;
   }
   const ext = d.ext?.length ? ` data-ext="${d.ext.map((e) => e.map(n2).join(",")).join(";")}"` : "";
+  const clip = d.clip ? ` data-clip="${d.clip}"` : "";
   const n4 = (v) => +(+v).toFixed(4);
-  return `<g id="${id}" class="dim dim-linear" data-kind="linear" data-i="${i}" data-ux="${n2(d.u[0])}" data-uy="${n2(d.u[1])}" data-ex="${n4(d.e[0])}" data-ey="${n4(d.e[1])}" data-a="${pair(d.a)}" data-b="${pair(d.b)}"${ext}><g class="dim-geom">${b.svg.join("\n")}</g>${label}</g>`;
+  return `<g id="${id}" class="dim dim-linear" data-kind="linear" data-i="${i}" data-ux="${n2(d.u[0])}" data-uy="${n2(d.u[1])}" data-ex="${n4(d.e[0])}" data-ey="${n4(d.e[1])}" data-a="${pair(d.a)}" data-b="${pair(d.b)}"${ext}${clip}><g class="dim-geom">${b.svg.join("\n")}</g>${label}</g>`;
 }
 
 export function svgString({ W, H, style, geom, built, header, extra = [], marks = [], fillsSvg = "", article = "" }) {
@@ -222,7 +224,7 @@ export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = 
       const key = d.leader || d.arc ? 0 : shifts[i], m = memo[i];
       let b = m.get(key);
       if (!b) {
-        b = d.leader ? buildLeader(d, { P2: proj.P2, toPx, style, occ: proj.occ }) : d.arc ? buildArc(d, { P2: proj.P2, toPx, style }) : buildDim({ ...d, shift: shifts[i] }, { P2: proj.P2, toPx, scale: L.scale, style, occ: proj.occ });
+        b = d.leader ? buildLeader(d, { P2: proj.P2, toPx, style, occ: proj.occ }) : d.arc ? buildArc(d, { P2: proj.P2, toPx, style, occ: proj.occ }) : buildDim({ ...d, shift: shifts[i] }, { P2: proj.P2, toPx, scale: L.scale, style, occ: proj.occ });
         m.set(key, b);
       }
       return b;
@@ -285,5 +287,14 @@ export function buildDrawing({ solid, view, layout, makeDims, textLines, auto = 
   if (softOk) best.check = { ...c0, ok: true, soft: true, softConflicts: c0.labelVsLabel + c0.labelVsOtherDims };
   const svg = svgString({ ...best, article, fillsSvg: (paint ? paintSvg(paint, proj.P2, proj.N, best.toPx) : "") + (fills.length ? texturesSvg(fills, textures, proj.P2, proj.N, best.toPx) : "") });
   return { svg, mesh, projected: pv, W: best.W, H: best.H, toPx: best.toPx, P2: proj.P2, N: proj.N, check: best.check, projection: proj.checks, header: best.header,
+    occ: packOcc(proj.occ, best.toPx),
     adjust: { attempts: n, layout: best.layoutName, offsetK: best.k, shrink: best.shrink, labelShifts: best.shifts.map(f2) } };
+}
+
+/** Грани модели в экранных мм (без функции depth — её нельзя передать из воркера) и параметры toPx. В SVG не входят: картинка по умолчанию не меняется. */
+function packOcc(occ, toPx) {
+  if (!occ?.tris?.length || !toPx) return null;
+  const o = toPx([0, 0]), ux = toPx([1, 0]), scale = ux[0] - o[0];
+  if (!(scale > 1e-9)) return null;
+  return { scale, x0: -o[0] / scale, y1: o[1] / scale, tris: occ.tris.map((T) => ({ p: T.p, d: T.d, det: T.det, bb: T.bb })) };
 }
