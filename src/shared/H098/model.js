@@ -38,7 +38,7 @@ export const spec = {
   /** метраж: 4 ножки + верхняя рамка + доп. балки */
   profileLength(p) { const { a: A, b: B } = prof(p); return 4 * p.H + 2 * (p.L - 2 * A) + 2 * (p.D - 2 * B) + p.nBeams * (p.D - 2 * A); },
   expectBBox: (p) => [p.L, p.D, p.H],
-  view: { az: 30, el: 22 }, layout: "table",
+  view: { az: 40, el: 26 }, layout: "table",
   dims(p, k = 1) {
     const { L, D, H } = p, hx = L / 2, hy = D / 2, O = 130 * k;
     return [dim([-hx, -hy, 0], [hx, -hy, 0], `${L} мм`, [0, -O, 0]), dim([hx, -hy, 0], [hx, hy, 0], `${D} мм`, [O, 0, 0]), dim([-hx, -hy, 0], [-hx, -hy, H], `${H} мм`, [-O, 0, 0])];

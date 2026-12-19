@@ -18,7 +18,7 @@ const fails = [], ok = (c, m) => { console.log(c ? "PASS" : "FAIL", m); if (!c) 
 const BEFORE = {
   H031: { left: 18.86, right: 138.55 },
   "0011": { left: 18.86, right: 113.85 },
-  H098: { left: 66.42, right: 74.08 },
+  H098: { left: 74.81, right: 83.88 },
   TABLE_H098: { left: 18.13, right: 16.53 },
 };
 
